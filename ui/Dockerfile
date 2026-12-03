@@ -18,5 +18,8 @@ COPY . .
 RUN npx ng build --configuration production
 
 FROM caddy:2-alpine
+# Changes daily so the package layer below picks up distribution security
+# fixes.
+ARG PKG_REFRESH
 RUN apk upgrade --no-cache
 COPY --from=build /app/dist/mxl-multiviewer/browser /srv

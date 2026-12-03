@@ -86,6 +86,12 @@ jobs:
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           fi
 
+      # The package layer of the Dockerfile keys on this date, so the layer
+      # cache serves it for at most a day before distribution fixes land.
+      - name: Date the package refresh
+        id: refresh
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build & push
         uses: docker/build-push-action@v6
         with:
@@ -95,6 +101,7 @@ jobs:
           # Loaded as well, so the SBOM below describes the image this build
           # produced.
           load: true
+          build-args: PKG_REFRESH=${{ steps.refresh.outputs.date }}
           tags: |
             ${{ env.IMAGE }}:${{ steps.tags.outputs.sha }}
             ${{ steps.tags.outputs.version && format('{0}:{1}', env.IMAGE, steps.tags.outputs.version) || '' }}
