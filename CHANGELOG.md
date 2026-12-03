@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-rc.71](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.70...v1.0.0-rc.71) (2026-12-03)
+
+
+### Dependencies
+
+* **image:** upgrade the alpine packages of the caddy base ([#262](https://github.com/qvest-digital/dmf-app-qutil/issues/262)) ([c230ae9](https://github.com/qvest-digital/dmf-app-qutil/commit/c230ae957a10d4b27e0e9146af26f44cb552c547))
+
+
+### Continuous Integration
+
+* refresh the OS package layers once a day ([#264](https://github.com/qvest-digital/dmf-app-qutil/issues/264)) ([c1cfd11](https://github.com/qvest-digital/dmf-app-qutil/commit/c1cfd119806c47dd4a048e3de048d67444d7c366))
+* **ui:** accept the caddy x/net finding until a fixed release ([#263](https://github.com/qvest-digital/dmf-app-qutil/issues/263)) ([6c38c6b](https://github.com/qvest-digital/dmf-app-qutil/commit/6c38c6be37b084df5be0135e38393a95e3e303e6))
+* **ui:** attach an SBOM to the UI image and gate on fixable CVEs ([#260](https://github.com/qvest-digital/dmf-app-qutil/issues/260)) ([b51aab1](https://github.com/qvest-digital/dmf-app-qutil/commit/b51aab1f242238a6d24c09f54a04e505ba26b3d8))
+
 ## [1.0.0-rc.70](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.69...v1.0.0-rc.70) (2026-11-27)
 
 
