@@ -12,5 +12,8 @@ vulnerabilities:
   - id: CVE-2026-78661
     purls:
       - "pkg:golang/golang.org/x/net@v0.60.0"
-    expired_at: 2026-12-07
-    statement: Present on main when the gate was introduced.
+    expired_at: 2027-01-04
+    statement: >-
+      Caddy v2.11.9, the newest release, ships golang.org/x/net v0.60.0
+      and the fix needs v0.62.0. Caddy does not import golang.org/x/net/html,
+      the affected package.
