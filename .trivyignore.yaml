@@ -15,5 +15,5 @@ vulnerabilities:
     expired_at: 2027-01-04
     statement: >-
       Caddy v2.11.9, the newest release, ships golang.org/x/net v0.60.0
-      and the fix needs v0.62.0. Caddy does not import golang.org/x/net/html,
-      the affected package.
+      and the fix needs v0.62.0. Caddy links golang.org/x/net/html, the
+      affected package, only through github.com/smallstep/cli-utils/usage.
