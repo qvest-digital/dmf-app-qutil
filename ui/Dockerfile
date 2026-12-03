@@ -18,4 +18,5 @@ COPY . .
 RUN npx ng build --configuration production
 
 FROM caddy:2-alpine
+RUN apk upgrade --no-cache
 COPY --from=build /app/dist/mxl-multiviewer/browser /srv
