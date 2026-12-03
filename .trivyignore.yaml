@@ -9,25 +9,6 @@
 # Format: https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
 
 vulnerabilities:
-  - id: CVE-2026-107494
-    purls:
-      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-    expired_at: 2026-12-07
-    statement: Present on main when the gate was introduced.
-  - id: CVE-2026-124709
-    purls:
-      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-    expired_at: 2026-12-07
-    statement: Present on main when the gate was introduced.
-  - id: CVE-2026-140044
-    purls:
-      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
-      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
-      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
-    expired_at: 2026-12-07
-    statement: Present on main when the gate was introduced.
   - id: CVE-2026-78661
     purls:
       - "pkg:golang/golang.org/x/net@v0.60.0"
