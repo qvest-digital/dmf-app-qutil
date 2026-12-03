@@ -3,6 +3,9 @@ name: Build & Push multiviewer UI image
 # Builds the Angular multiviewer into a Caddy image and pushes it to GHCR under
 # this repository's namespace. The chart leaves image.tag empty and resolves the
 # image at the chart's appVersion, so a release publishes both at one version.
+# Every build is catalogued in an SBOM kept beside the image as an OCI referrer,
+# and fails on a fixable HIGH or CRITICAL vulnerability, so a pull request sees
+# the finding before it merges.
 
 on:
   push:
@@ -10,11 +13,13 @@ on:
     paths:
       - "ui/**"
       - ".github/workflows/build-ui.yml"
+      - ".trivyignore.yaml"
   pull_request:
     branches: [main]
     paths:
       - "ui/**"
       - ".github/workflows/build-ui.yml"
+      - ".trivyignore.yaml"
   release:
     types: [published]
   workflow_dispatch:
@@ -87,9 +92,71 @@ jobs:
           context: ui
           file: ui/Dockerfile
           push: true
+          # Loaded as well, so the SBOM below describes the image this build
+          # produced.
+          load: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.tags.outputs.sha }}
             ${{ steps.tags.outputs.version && format('{0}:{1}', env.IMAGE, steps.tags.outputs.version) || '' }}
             ${{ github.ref == 'refs/heads/main' && format('{0}:latest', env.IMAGE) || '' }}
           cache-from: type=gha,scope=ui
           cache-to: type=gha,scope=ui,mode=max
+
+      # Pinned by commit: a tag of a third-party action can be moved.
+      - name: Set up Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+
+      # The image is catalogued once. The vulnerability report, the SPDX copy
+      # and the gate below are all derived from this one CycloneDX SBOM, so
+      # what a finding was matched against is the file that is kept.
+      - name: Generate SBOM and vulnerability report
+        env:
+          REF: ${{ env.IMAGE }}:${{ steps.tags.outputs.sha }}
+        run: |
+          trivy image --quiet --format cyclonedx --output sbom.cdx.json "$REF"
+          trivy sbom --quiet --format spdx-json --output sbom.spdx.json sbom.cdx.json
+          trivy sbom --quiet --format json --output report.json sbom.cdx.json
+          # What the gate below sees, and what .trivyignore.yaml accepts.
+          # report.json keeps every finding regardless.
+          {
+            echo '### Trivy: fixable HIGH and CRITICAL'
+            echo '```'
+            trivy sbom --quiet --format table --severity HIGH,CRITICAL \
+              --ignore-unfixed --ignorefile .trivyignore.yaml --show-suppressed \
+              sbom.cdx.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SBOM and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-ui-${{ github.sha }}
+          path: |
+            sbom.cdx.json
+            sbom.spdx.json
+            report.json
+
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63 # v2.0.3
+        with:
+          version: 1.3.6
+
+      # Stored beside the image in GHCR as an OCI referrer, so the SBOM of a
+      # published tag outlives the workflow artifact's retention. Every run
+      # pushes the commit tag, and oras resolves it to the digest this build
+      # pushed; latest would move on before the referrer is read.
+      - name: Attach SBOM to the image
+        env:
+          SUBJECT: ${{ env.IMAGE }}:${{ steps.tags.outputs.sha }}
+        run: |
+          oras attach --artifact-type application/vnd.cyclonedx+json \
+            "$SUBJECT" sbom.cdx.json:application/vnd.cyclonedx+json
+
+      # Last, so a finding fails the job without holding back the push. A
+      # finding accepted in .trivyignore.yaml does not fail it.
+      - name: Fail on fixable HIGH and CRITICAL
+        run: |
+          trivy sbom --quiet --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile .trivyignore.yaml --exit-code 1 sbom.cdx.json
