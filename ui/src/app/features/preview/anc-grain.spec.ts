@@ -1,6 +1,7 @@
+import { afterEach, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { AncCaptions, AncGrain } from '../../core/api/models';
-import { AncGrainView } from './anc-grain';
+import { AncGrainView, asciiOf } from './anc-grain';
 
 /**
  * The caption text of an ANC data flow.
@@ -41,13 +42,19 @@ describe('AncGrainView captions', () => {
       flow: 'f',
       captions: {
         ...clean,
-        cea608: [{ channel: 'CC1', language: 'ger', rows: ['Vorstandschef der', 'Deutschen Bank.'] }],
+        cea608: [
+          { channel: 'CC1', language: 'ger', rows: ['Vorstandschef der', 'Deutschen Bank.'] },
+        ],
         cea708: [{ service: 1, language: 'ger', rows: ['Deutschen Bank.'] }],
       },
     });
 
     expect(texts(el, '.anc-cc-head')).toEqual(['CEA-708 service 1 ger', 'CEA-608 CC1 ger']);
-    expect(texts(el, '.anc-cc-row')).toEqual(['Deutschen Bank.', 'Vorstandschef der', 'Deutschen Bank.']);
+    expect(texts(el, '.anc-cc-row')).toEqual([
+      'Deutschen Bank.',
+      'Vorstandschef der',
+      'Deutschen Bank.',
+    ]);
     expect(el.querySelector('.anc-note')?.textContent).not.toContain('error');
   });
 
@@ -72,5 +79,102 @@ describe('AncGrainView captions', () => {
 
     expect(el.querySelector('.anc-cc')).toBeNull();
     expect(texts(el, '.anc-note')).toEqual(['no ANC packets in this grain']);
+  });
+});
+
+describe('AncGrainView packet bytes', () => {
+  // Node ships its own localStorage global that does nothing useful without a file.
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const words = Array.from({ length: 40 }, (_, i) => 0x41 + (i % 26));
+  const grain: AncGrain = {
+    flow: 'f',
+    ancCount: 1,
+    declaredCount: 1,
+    elements: [
+      {
+        line: 9,
+        did: 0x62,
+        sdid: 0x03,
+        dataCount: 40,
+        description: 'x',
+        udw: words,
+        parityOk: true,
+      },
+    ],
+  };
+
+  it('prints every word, not the first few', () => {
+    const el = render(grain);
+    const shown = texts(el, '.anc-udw .anc-w');
+
+    expect(shown.length).toBe(40);
+    expect(shown[39]).toBe('0x4E');
+    expect(el.querySelector('.anc-udw')!.textContent).not.toContain('…');
+  });
+
+  it('keeps a copy of the words separated by spaces', () => {
+    expect(render(grain).querySelector('.anc-udw')!.textContent!.trim().split(' ').length).toBe(40);
+  });
+
+  it('shows the characters only once asked, and again hides them', () => {
+    const fixture = TestBed.createComponent(AncGrainView);
+    fixture.componentRef.setInput('grain', grain);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelectorAll<HTMLButtonElement>('.anc-toggle')[0];
+
+    expect(el.querySelector('.anc-ascii')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.anc-ascii')!.textContent).toBe(asciiOf(words));
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    toggle.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.anc-ascii')).toBeNull();
+  });
+
+  it('keeps the ASCII choice for the next card', () => {
+    const first = TestBed.createComponent(AncGrainView);
+    first.componentRef.setInput('grain', grain);
+    first.detectChanges();
+    first.nativeElement.querySelector('.anc-toggle').click();
+
+    const el = render(grain);
+    expect(el.querySelector('.anc-ascii')).not.toBeNull();
+  });
+
+  it('wraps a packet only once all bytes are asked for, and remembers it', () => {
+    const fixture = TestBed.createComponent(AncGrainView);
+    fixture.componentRef.setInput('grain', grain);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const all = el.querySelectorAll<HTMLButtonElement>('.anc-toggle')[1];
+
+    expect(all.textContent!.trim()).toBe('ALL BYTES');
+    expect(el.querySelector('.anc-pkt')!.classList.contains('all')).toBe(false);
+    all.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.anc-pkt')!.classList.contains('all')).toBe(true);
+    expect(render(grain).querySelector('.anc-pkt')!.classList.contains('all')).toBe(true);
+  });
+
+  it('offers no toggle for a grain without packets', () => {
+    expect(
+      render({ flow: 'f', ancCount: 0, elements: [] }).querySelector('.anc-toggle'),
+    ).toBeNull();
+  });
+});
+
+describe('asciiOf', () => {
+  it('keeps printable ASCII and dots out the rest', () => {
+    expect(asciiOf([0x48, 0x69, 0x00, 0x1f, 0x20, 0x7e, 0x7f, 0xff])).toBe('Hi.. ~..');
   });
 });
