@@ -1,12 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { AncGrain } from '../../core/api/models';
+import { decodeAnc } from '../../shared/anc-decode';
 import { decodeAtc } from '../../shared/atc-timecode';
+import { readFlag, writeFlag } from '../../shared/stored-flag';
 
-/** How many user data words to print before eliding the rest. */
-const UDW_SHOWN = 24;
+const ASCII_KEY = 'qutil.anc.ascii';
+const ALL_BYTES_KEY = 'qutil.anc.allBytes';
+
 /** A decoded timecode is only trustworthy if the words were read in step. */
 function decodable(element: { parityOk?: boolean }): boolean {
   return element.parityOk !== false;
+}
+
+/**
+ * The words as text: printable ASCII as itself, everything else as a dot. Each
+ * word is the low 8 bits of a 10 bit word, so this reads what a sender put there
+ * as characters whether or not the packet is meant to be text.
+ */
+export function asciiOf(words: number[]): string {
+  return words.map((w) => (w >= 0x20 && w <= 0x7e ? String.fromCharCode(w) : '.')).join('');
 }
 
 function hex(value: number): string {
@@ -82,8 +94,31 @@ function hex(value: number): string {
         @if (countMismatch()) {
           <div class="anc-note">header declares ANC_Count {{ g.declaredCount }}</div>
         }
-        @for (element of g.elements ?? []; track $index) {
-          <div class="anc-pkt">
+        @if (g.elements?.length) {
+          <div class="anc-tools">
+            <button
+              type="button"
+              class="anc-toggle"
+              [class.on]="ascii()"
+              [attr.aria-pressed]="ascii()"
+              (click)="setAscii(!ascii())"
+            >
+              ASCII
+            </button>
+            <button
+              type="button"
+              class="anc-toggle"
+              [class.on]="allBytes()"
+              [attr.aria-pressed]="allBytes()"
+              (click)="setAllBytes(!allBytes())"
+            >
+              ALL BYTES
+            </button>
+          </div>
+        }
+        @for (packet of packets(); track $index) {
+          @let element = packet.element;
+          <div class="anc-pkt" [class.all]="allBytes()">
             <div class="anc-pkt-head">
               <span class="anc-did">{{ hexOf(element.did) }}/{{ hexOf(element.sdid) }}</span>
               <span class="anc-desc">{{ element.description }}</span>
@@ -94,7 +129,25 @@ function hex(value: number): string {
                 <span class="anc-flag">parity mismatch</span>
               }
             </div>
-            <div class="anc-udw">{{ udw(element.udw) }}</div>
+            @if (packet.decoded; as d) {
+              <div class="anc-dec">
+                <span class="anc-tc-k">{{ d.title }}</span>
+                @for (f of d.fields; track $index) {
+                  <div class="anc-dec-row">
+                    <span class="anc-k">{{ f.key }}</span>
+                    <span class="anc-v">{{ f.value }}</span>
+                  </div>
+                }
+              </div>
+            }
+            <div class="anc-udw">
+              @for (word of element.udw; track $index) {
+                <span class="anc-w">{{ hexOf(word) + ' ' }}</span>
+              }
+            </div>
+            @if (ascii()) {
+              <div class="anc-ascii">{{ text(element.udw) }}</div>
+            }
           </div>
         } @empty {
           <div class="anc-note">no ANC packets in this grain</div>
@@ -107,6 +160,31 @@ function hex(value: number): string {
 })
 export class AncGrainView {
   readonly grain = input<AncGrain | null>(null);
+
+  /** Show each packet's words as characters under the hex. */
+  protected readonly ascii = signal(readFlag(ASCII_KEY));
+
+  /**
+   * Wrap the words over as many lines as they need. Off, each packet takes one
+   * line and cuts the rest off where the card ends, so the card keeps one
+   * height whatever the payload and the window width.
+   */
+  protected readonly allBytes = signal(readFlag(ALL_BYTES_KEY));
+
+  protected setAscii(on: boolean): void {
+    this.ascii.set(on);
+    writeFlag(ASCII_KEY, on);
+  }
+
+  protected setAllBytes(on: boolean): void {
+    this.allBytes.set(on);
+    writeFlag(ALL_BYTES_KEY, on);
+  }
+
+  /** Each packet with its decoded payload, where its DID/SDID has a decoder. */
+  protected readonly packets = computed(() =>
+    (this.grain()?.elements ?? []).map((element) => ({ element, decoded: decodeAnc(element) })),
+  );
 
   /** The first timecode in the grain; senders repeat it per line rather than vary it. */
   protected readonly timecode = computed(() => {
@@ -164,8 +242,7 @@ export class AncGrainView {
     return hex(value);
   }
 
-  protected udw(words: number[]): string {
-    const shown = words.slice(0, UDW_SHOWN).map(hex).join(' ');
-    return words.length > UDW_SHOWN ? `${shown} … +${words.length - UDW_SHOWN}` : shown;
+  protected text(words: number[]): string {
+    return asciiOf(words);
   }
 }

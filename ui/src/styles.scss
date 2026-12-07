@@ -700,7 +700,66 @@ main {
   font-size: 11px;
   opacity: 0.85;
   margin-top: 6px;
+  /* One line unless the packet is expanded; an empty payload keeps the line. */
+  min-height: 1.4em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A word is one cell of fixed width: it is never cut or broken, the ellipsis
+   lands between words, and the columns of a wrapped payload line up. */
+.anc-w {
+  display: inline-block;
+  /* The word and the space that separates it when copied. */
+  width: 5ch;
+  white-space: pre;
+}
+
+.anc-ascii {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  margin-top: 4px;
+  color: var(--qv-lime);
+  /* Characters line up with nothing, but a run of dots must not collapse. */
+  min-height: 1.4em;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.anc-pkt.all .anc-udw {
+  white-space: normal;
+  overflow: visible;
+}
+
+.anc-pkt.all .anc-ascii {
+  white-space: pre-wrap;
+  overflow: visible;
   word-break: break-all;
+}
+.anc-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.anc-toggle {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.anc-toggle.on {
+  background: var(--qv-lime);
+  color: var(--qv-ink);
+  border-color: var(--qv-lime);
+  opacity: 1;
 }
 
 .pv-state {
@@ -1204,4 +1263,14 @@ footer {
   font-size: 13px;
   opacity: 0.8;
   max-width: 72ch;
+}
+
+.anc-dec {
+  margin-top: 4px;
+}
+
+.anc-dec-row {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
 }
