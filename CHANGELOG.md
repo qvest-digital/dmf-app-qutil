@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.72](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.71...v1.0.0-rc.72) (2026-12-07)
+
+
+### Features
+
+* **ui:** show all ANC packet bytes, an ASCII view and decoded payloads ([#265](https://github.com/qvest-digital/dmf-app-qutil/issues/265)) ([ac56b17](https://github.com/qvest-digital/dmf-app-qutil/commit/ac56b17e7cc3d6ee7c5c935b14491c819fc83627))
+
 ## [1.0.0-rc.71](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.70...v1.0.0-rc.71) (2026-12-03)
 
 
