@@ -11,7 +11,7 @@ function value(d: ReturnType<typeof decodeAnc>, key: string): string | undefined
 
 describe('decodeAnc AFD', () => {
   it('reads the code, the coded frame and the bar flags', () => {
-    const d = decodeAnc(afd([(10 << 3) | 0x04, 0xa0, 0, 0, 0, 0, 0, 0]));
+    const d = decodeAnc(afd([(10 << 3) | 0x04, 0, 0, 0xa0, 0, 0, 0, 0]));
     expect(value(d, 'AFD')).toBe('10 - 16:9 image, centre');
     expect(value(d, 'coded frame')).toBe('16:9');
     expect(value(d, 'bar data')).toBe('top, left');
@@ -91,6 +91,11 @@ describe('decodeAnc SCTE-104', () => {
   it('says so when the message continues in another packet', () => {
     const d = decodeAnc(scte([0, 0xff, 0xff, 0x01, 0x00, 0x00]));
     expect(value(d, 'note')).toBe('message continues in another packet');
+  });
+
+  it('leaves a continuation fragment raw, as it carries no message header', () => {
+    expect(decodeAnc(scte([0x04, ...message]))).toBeNull();
+    expect(decodeAnc(scte([0x06, ...message]))).toBeNull();
   });
 
   it('is not decoded when an operation overruns the message', () => {

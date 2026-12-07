@@ -38,7 +38,7 @@ function decodeAfd({ udw }: Packet): AncDecoded | null {
     [0x20, 'left'],
     [0x10, 'right'],
   ] as const;
-  const present = bars.filter(([mask]) => (udw[1] & mask) !== 0).map(([, name]) => name);
+  const present = bars.filter(([mask]) => (udw[3] & mask) !== 0).map(([, name]) => name);
   const fields = [
     { key: 'AFD', value: `${afd} - ${AFD_CODES[afd] ?? 'reserved'}` },
     { key: 'coded frame', value: (udw[0] & 0x04) !== 0 ? '16:9' : '4:3' },
@@ -138,7 +138,9 @@ function timestampLength(type: number): number {
 
 /** An SCTE-104 splice message carried as ST 2010, DID 0x41 / SDID 0x07. */
 function decodeScte104({ udw }: Packet): AncDecoded | null {
-  // The first word is the payload descriptor; the message follows it.
+  // The first word is the payload descriptor. Bit 2 marks a fragment that
+  // continues an earlier packet's message, which has no header of its own.
+  if ((udw[0] & 0x04) !== 0) return null;
   const msg = udw.slice(1);
   if (msg.length < 4) return null;
   const opId = u16(msg, 0);
