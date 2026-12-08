@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-rc.73](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.72...v1.0.0-rc.73) (2026-12-08)
+
+
+### Features
+
+* **ui:** keep non-timecode ANC packets on screen while they fade ([#270](https://github.com/qvest-digital/dmf-app-qutil/issues/270)) ([509453c](https://github.com/qvest-digital/dmf-app-qutil/commit/509453c7d8086786e71e7f956694c08ca716096e))
+
+
+### Miscellaneous
+
+* license the repository under Apache 2.0 ([#267](https://github.com/qvest-digital/dmf-app-qutil/issues/267)) ([a9f1059](https://github.com/qvest-digital/dmf-app-qutil/commit/a9f1059a0fd72159e7a15969c4665daf037a4a83))
+
 ## [1.0.0-rc.72](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.71...v1.0.0-rc.72) (2026-12-07)
 
 
