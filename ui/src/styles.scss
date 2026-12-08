@@ -676,6 +676,17 @@ main {
   padding: 10px 12px;
   margin-top: 8px;
 }
+/* A past packet fades out over PAST_FADE_MS and snaps back when it is seen
+   again. */
+.anc-pkt.fading {
+  opacity: 0;
+  transition: opacity 3s linear;
+}
+.anc-seen {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.6;
+}
 .anc-pkt-head {
   display: flex;
   align-items: baseline;
