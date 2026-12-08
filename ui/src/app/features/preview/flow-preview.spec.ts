@@ -210,8 +210,8 @@ describe('FlowPreview ANC data', () => {
     flushGrain();
     expect(text()).toContain('0x60/0x60');
     expect(text()).toContain('SMPTE ST 12-2 Ancillary Time Code');
-    expect(text()).toContain('line 9');
-    expect(text()).toContain('DC 16');
+    expect(text()).toContain('Line 9');
+    expect(text()).toContain('Data Count Header 16');
   });
 
   it('shows the UDW as hex', () => {

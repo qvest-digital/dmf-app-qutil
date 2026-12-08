@@ -165,7 +165,11 @@ function hex(value: number): string {
               }
             </div>
             <div class="anc-pkt-meta">
-              line {{ element.line }} · DC {{ element.dataCount }}
+              <span>Line {{ element.line }}</span>
+              <span class="anc-sep">·</span>
+              <span>Data Count Header {{ element.dataCount }}</span>
+              <span class="anc-sep">·</span>
+              <span>{{ element.udw.length }} Bytes</span>
               @if (element.parityOk === false) {
                 <span class="anc-flag">parity mismatch</span>
               }
