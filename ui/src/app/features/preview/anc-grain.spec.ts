@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { AncCaptions, AncGrain } from '../../core/api/models';
-import { AncGrainView, asciiOf } from './anc-grain';
+import { AncCaptions, AncElement, AncGrain } from '../../core/api/models';
+import { AncGrainView, PAST_FADE_MS, PAST_HOLD_MS, PAST_MAX, asciiOf } from './anc-grain';
 
 /**
  * The caption text of an ANC data flow.
@@ -170,6 +170,132 @@ describe('AncGrainView packet bytes', () => {
     expect(
       render({ flow: 'f', ancCount: 0, elements: [] }).querySelector('.anc-toggle'),
     ).toBeNull();
+  });
+});
+
+/**
+ * Timecode is in every grain, so the latest one is what matters. Anything else
+ * -- a SCTE-104 splice, a caption packet -- is usually in one grain and gone by
+ * the next poll; it stays on the card for a while after it was last seen so an
+ * operator gets to read it at all.
+ */
+describe('AncGrainView past packets', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function atc(frames: number): AncElement {
+    const udw = Array<number>(16).fill(0);
+    udw[0] = frames << 4;
+    return { line: 9, did: 0x60, sdid: 0x60, dataCount: 16, description: 'ATC', udw };
+  }
+
+  function other(first: number): AncElement {
+    return {
+      line: 10,
+      did: 0x41,
+      sdid: 0x07,
+      dataCount: 2,
+      description: 'SCTE-104',
+      udw: [first, 0x02],
+    };
+  }
+
+  function grainOf(index: number, ...elements: AncElement[]): AncGrain {
+    return { flow: 'f', index, ancCount: elements.length, declaredCount: 0, elements };
+  }
+
+  function mount(first: AncGrain) {
+    const fixture = TestBed.createComponent(AncGrainView);
+    fixture.componentRef.setInput('grain', first);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return {
+      el,
+      show(g: AncGrain) {
+        fixture.componentRef.setInput('grain', g);
+        fixture.detectChanges();
+      },
+      wait(ms: number) {
+        vi.advanceTimersByTime(ms);
+        fixture.detectChanges();
+      },
+      descs: () => texts(el, '.anc-pkt .anc-desc'),
+    };
+  }
+
+  it('replaces the timecode packet with each grain', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.show(grainOf(2, atc(2)));
+
+    expect(v.descs()).toEqual(['ATC']);
+    expect(v.el.querySelector('.anc-tc-v')!.textContent).toBe('00:00:00:02');
+    expect(v.el.querySelector('.anc-pkt')!.classList.contains('past')).toBe(false);
+    expect(v.el.querySelector('.anc-seen')).toBeNull();
+  });
+
+  it('keeps any other packet listed after a grain without it, with its age', () => {
+    const v = mount(grainOf(1, atc(1), other(0x10)));
+    v.wait(2000);
+    v.show(grainOf(2, atc(2)));
+
+    expect(v.descs()).toEqual(['ATC', 'SCTE-104']);
+    const past = v.el.querySelectorAll('.anc-pkt')[1];
+    expect(past.classList.contains('past')).toBe(true);
+    expect(past.classList.contains('fading')).toBe(false);
+    expect(past.querySelector('.anc-seen')!.textContent).toBe('2 s ago');
+    expect(past.querySelector('.anc-udw')!.textContent!.trim()).toBe('0x10 0x02');
+  });
+
+  it('fades a past packet after five seconds and then removes it', () => {
+    const v = mount(grainOf(1, other(0x10)));
+    v.show(grainOf(2, atc(1)));
+
+    v.wait(PAST_HOLD_MS - 500);
+    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(false);
+    v.wait(500);
+    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(true);
+    v.wait(PAST_FADE_MS);
+    expect(v.el.querySelector('.anc-pkt.past')).toBeNull();
+    expect(v.descs()).toEqual(['ATC']);
+  });
+
+  it('refreshes a repeated packet instead of listing it twice', () => {
+    const v = mount(grainOf(1, other(0x10)));
+    v.wait(PAST_HOLD_MS);
+    v.show(grainOf(2, other(0x10)));
+
+    expect(v.descs()).toEqual(['SCTE-104']);
+    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(false);
+    v.wait(PAST_HOLD_MS);
+    expect(v.el.querySelector('.anc-pkt.past')).not.toBeNull();
+  });
+
+  it('does not refresh a packet when the poll lands on the same grain again', () => {
+    const v = mount(grainOf(1, other(0x10)));
+    v.wait(PAST_HOLD_MS);
+    v.show(grainOf(1, other(0x10)));
+    v.wait(PAST_FADE_MS);
+
+    expect(v.el.querySelector('.anc-pkt.past')).toBeNull();
+  });
+
+  it('keeps no more than the newest PAST_MAX packets', () => {
+    const v = mount(grainOf(0, other(0)));
+    for (let i = 1; i <= PAST_MAX + 5; i++) v.show(grainOf(i, other(i)));
+
+    const firsts = texts(v.el, '.anc-pkt.past .anc-udw').map((t) => t.split(' ')[0]);
+    expect(firsts.length).toBe(PAST_MAX);
+    expect(firsts[0]).toBe('0x25');
   });
 });
 

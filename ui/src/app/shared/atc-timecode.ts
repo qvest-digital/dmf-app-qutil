@@ -21,6 +21,11 @@ function pad(value: number): string {
   return value < 10 ? `0${value}` : `${value}`;
 }
 
+/** Whether the packet is framed as ATC, whether or not it decodes. */
+export function isAtc(element: AncElement): boolean {
+  return element.did === ATC_DID && element.sdid === ATC_SDID;
+}
+
 /**
  * The timecode an ATC packet carries, or null if the packet is not one or does
  * not decode.
@@ -37,7 +42,7 @@ function pad(value: number): string {
  * which convention wrote it, so the caller has to know its source.
  */
 export function decodeAtc(element: AncElement): AtcTimecode | null {
-  if (element.did !== ATC_DID || element.sdid !== ATC_SDID) return null;
+  if (!isAtc(element)) return null;
   if (element.udw.length < ATC_WORDS) return null;
 
   const nibble = element.udw.map((byte) => (byte >> 4) & 0xf);
