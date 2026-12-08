@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.74](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.73...v1.0.0-rc.74) (2026-12-08)
+
+
+### Features
+
+* **ui:** show the byte count of each ANC packet in the data preview ([#271](https://github.com/qvest-digital/dmf-app-qutil/issues/271)) ([3a4007c](https://github.com/qvest-digital/dmf-app-qutil/commit/3a4007c0f87fd402be73f2de9db9e23878f3a23c))
+
 ## [1.0.0-rc.73](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.72...v1.0.0-rc.73) (2026-12-08)
 
 
