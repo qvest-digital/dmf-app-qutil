@@ -120,6 +120,16 @@ describe('AncGrainView packet bytes', () => {
     expect(el.querySelector('.anc-udw')!.textContent).not.toContain('…');
   });
 
+  it('states how many bytes the packet carries, from the words it holds', () => {
+    const short: AncGrain = {
+      ...grain,
+      elements: [{ ...grain.elements![0], dataCount: 255, udw: words.slice(0, 7) }],
+    };
+
+    expect(render(grain).querySelector('.anc-pkt-meta')!.textContent).toContain('40 Bytes');
+    expect(render(short).querySelector('.anc-pkt-meta')!.textContent).toContain('7 Bytes');
+  });
+
   it('keeps a copy of the words separated by spaces', () => {
     expect(render(grain).querySelector('.anc-udw')!.textContent!.trim().split(' ').length).toBe(40);
   });
