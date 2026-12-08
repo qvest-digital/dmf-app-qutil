@@ -1211,10 +1211,11 @@ def _nodes_of(nodes, ns, name, node):
 
 
 def _switchframe_outputs(cls, params):
-    """The flows a switchframe's parameters name as its program outputs, engine
-    b's only with redundancy on. Its inputs name peers' flows, so these are
-    what it writes even without spec.io. The redundant ids name a set's output,
-    which the gateway builds, and are left out."""
+    """The flows a switchframe's parameters name as its program outputs, the
+    SCTE-104 data flow included, engine b's only with redundancy on. Its inputs
+    name peers' flows, so these are what it writes even without spec.io. The
+    redundant ids name a set's output, which the gateway builds, and are left
+    out."""
     if cls != "switchframe" or not isinstance(params, dict):
         return []
     out = []
@@ -1225,7 +1226,7 @@ def _switchframe_outputs(cls, params):
             continue
         sides = [mxl] + ([mxl["engineB"]] if redundant and isinstance(mxl.get("engineB"), dict) else [])
         for side in sides:
-            for key in ("videoFlowId", "audioFlowId"):
+            for key in ("videoFlowId", "audioFlowId", "dataFlowId"):
                 flow_id = (side.get(key) or "").lower() if isinstance(side.get(key), str) else ""
                 if _FLOW_ID_RE.fullmatch(flow_id) and flow_id not in out:
                     out.append(flow_id)

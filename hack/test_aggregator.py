@@ -3556,6 +3556,17 @@ class MxlGraphEngines(unittest.TestCase):
         self.assertEqual(agg._switchframe_outputs("switchframe", params), [self.PROG_A])
         self.assertEqual(agg._switchframe_outputs("compositor", params), [])
 
+    def test_the_scte104_data_flow_is_an_output(self):
+        """The data flow carries the program's ad cues; without it the graph
+        shows no ANC output on a switchframe that writes one."""
+        params = self.lists[agg._FUNCTIONS_API][0]["spec"]["parameters"]
+        data_a = "aaaaaaaa-0000-4000-8000-0000000000a3"
+        data_b = "bbbbbbbb-0000-4000-8000-0000000000b3"
+        params["outputs"][0]["mxl"]["dataFlowId"] = data_a
+        params["outputs"][0]["mxl"]["engineB"]["dataFlowId"] = data_b
+        self.assertEqual(agg._switchframe_outputs("switchframe", params),
+                         [self.PROG_A, data_a, self.PROG_B, data_b])
+
 
 if __name__ == "__main__":
     unittest.main()
