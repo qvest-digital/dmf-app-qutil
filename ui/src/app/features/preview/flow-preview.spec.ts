@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { FlowPreview } from './flow-preview';
 import { PreviewController } from './preview-controller';
 
@@ -222,6 +223,23 @@ describe('FlowPreview ANC data', () => {
   it('says so when the header count disagrees with the packets', () => {
     flushGrain();
     expect(text()).toContain('header declares ANC_Count 0');
+  });
+
+  it('drops the read failure once a later poll succeeds', () => {
+    vi.useFakeTimers();
+    try {
+      http
+        .expectOne(`/api/anc/${ANC}`)
+        .flush({ error: 'flow gone' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(text()).toContain('grain read failed: flow gone');
+
+      vi.advanceTimersByTime(100);
+      flushGrain();
+      expect(text()).not.toContain('grain read failed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
