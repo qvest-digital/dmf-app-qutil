@@ -416,6 +416,22 @@ describe('AncGrainView grain blocks', () => {
     expect(v.blocks().length).toBe(0);
   });
 
+  it('fades a block again from the start when it was paused while fading', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(PAST_HOLD_MS + 200);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(true);
+    v.pause(true);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(false);
+    v.wait(10000);
+    v.pause(false);
+
+    expect(v.blocks()[0].classList.contains('fading')).toBe(true);
+    v.wait(PAST_FADE_MS - PAST_TICK_MS);
+    expect(v.blocks().length).toBe(1);
+    v.wait(2 * PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
+  });
+
   it('does not refresh a block when the poll lands on the same grain again', () => {
     const v = mount(grainOf(1, atc(1)));
     v.wait(PAST_HOLD_MS);

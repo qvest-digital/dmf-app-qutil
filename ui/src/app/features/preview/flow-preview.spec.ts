@@ -365,6 +365,25 @@ describe('FlowPreview ANC data', () => {
     }
   });
 
+  it('keeps one polling chain when a second one is started while a request is out', () => {
+    vi.useFakeTimers();
+    try {
+      flushGrain();
+      playPause().click();
+      fixture.detectChanges();
+      playPause().click();
+      fixture.detectChanges();
+      // What the answer of a preview that was still starting does.
+      (fixture.componentInstance as unknown as { play(): void }).play();
+      http.match((r) => r.url.startsWith(`/api/anc/${ANC}`)).forEach((r) => r.flush(GRAIN));
+      vi.advanceTimersByTime(100);
+
+      expect(http.match((r) => r.url.startsWith(`/api/anc/${ANC}`)).length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops the answer to a request that was out when it was paused', () => {
     vi.useFakeTimers();
     try {
