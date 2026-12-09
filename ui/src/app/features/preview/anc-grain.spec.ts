@@ -388,6 +388,14 @@ describe('AncGrainView grain blocks', () => {
     expect(v.blocks().length).toBe(0);
   });
 
+  it('does not call a grain empty that carries packets once its block has expired', () => {
+    const v = mount(grainOf(1, other(0x10)));
+
+    v.wait(PAST_HOLD_MS + PAST_FADE_MS + PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
+    expect(texts(v.el, '.anc-note').filter((t) => t.startsWith('no ANC'))).toEqual([]);
+  });
+
   it('says a grain has no packets only while no earlier block is on screen', () => {
     const empty: AncGrain = { flow: 'f', index: 2, ancCount: 0, declaredCount: 0, elements: [] };
     const v = mount(grainOf(1, other(0x10)));
