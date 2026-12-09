@@ -305,6 +305,21 @@ describe('AncGrainView grain blocks', () => {
     expect(topTimecode(v.el)).toBe('00:00:00:04');
   });
 
+  it('spreads a batch over the last poll interval, not over a stall before it', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(1000);
+    v.show({ ...grainOf(1, atc(1)), grains: [] });
+    v.wait(100);
+    const list = [grainOf(2, atc(2)), grainOf(3, atc(3)), grainOf(4, atc(4))];
+    v.show({ ...list[2], grains: list });
+
+    expect(topTimecode(v.el)).toBe('00:00:00:02');
+    v.wait(40);
+    expect(topTimecode(v.el)).toBe('00:00:00:03');
+    v.wait(40);
+    expect(topTimecode(v.el)).toBe('00:00:00:04');
+  });
+
   it('shows the timecode of a lone grain at once', () => {
     const v = mount(grainOf(1, atc(1)));
     v.wait(100);
