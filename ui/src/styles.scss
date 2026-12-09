@@ -499,9 +499,10 @@ main {
 }
 .pv-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 10px;
   font-weight: 800;
 }
@@ -511,6 +512,8 @@ main {
 }
 .pv-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
 }
 /* Fixed rather than moved: the card's ancestors set no transform, filter or
@@ -632,6 +635,16 @@ main {
   font-weight: 700;
   margin-right: 6px;
 }
+.anc-head .anc-note {
+  margin-left: auto;
+  padding: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.anc-head .anc-note ~ .anc-note {
+  margin-left: 0;
+}
 .anc-note,
 .anc-error {
   font-size: 12px;
@@ -673,14 +686,82 @@ main {
 .anc-pkt {
   background: rgba(255, 255, 255, 0.06);
   border-radius: 12px;
-  padding: 10px 12px;
-  margin-top: 8px;
+  padding: 6px 10px;
+  margin-top: 4px;
 }
-/* A past packet fades out over PAST_FADE_MS and snaps back when it is seen
-   again. */
-.anc-pkt.fading {
+/* The grain list scrolls inside the card, so the card keeps one height however
+   many grains it holds; the head, the toggles and the captions stay above it.
+   Side by side with the panel the card takes the height of the column, scrollbar
+   as in the panel. Stacked it is capped instead, since the page itself scrolls. */
+.anc-gbs {
+  /* Clear of the line above, which the scrollbar would otherwise start under. */
+  margin-top: 6px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 13px;
+  scrollbar-color: rgb(255 255 255 / 80%) transparent;
+  scrollbar-width: thin;
+}
+@media (min-width: 1101px) {
+  /* Takes what the other cards leave of the column, never less than the floor:
+     below it the column scrolls instead, so the grain list stays usable. */
+  .pv-card:has(.anc-gbs) {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 24rem;
+  }
+  .pv-card:has(.anc-gbs) > * {
+    flex-shrink: 0;
+  }
+  .pv-card .anc-gbs {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+/* One polled grain with its packets. It fades out over PAST_FADE_MS. A frame
+   and an accent edge keep one grain's packets visibly apart from the next. */
+.anc-gb {
+  margin-top: 8px;
+  padding: 2px 8px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 4px solid var(--qv-lime);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+/* A new block opens from zero height, so the blocks below it slide down
+   instead of jumping by a block height at once. */
+@keyframes anc-gb-in {
+  from {
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
+  to {
+    max-height: 24rem;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anc-gb {
+    overflow: hidden;
+    animation: anc-gb-in 220ms ease-out;
+  }
+}
+.anc-gbs > .anc-gb:first-child {
+  margin-top: 2px;
+}
+.anc-gb.fading {
   opacity: 0;
-  transition: opacity 3s linear;
+  transition: opacity 250ms linear;
+}
+.anc-gb-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
 }
 .anc-seen {
   margin-left: auto;
@@ -752,28 +833,15 @@ main {
   overflow: visible;
   word-break: break-all;
 }
-.anc-tools {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.anc-toggle {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  background: transparent;
-  color: inherit;
-  opacity: 0.6;
-  cursor: pointer;
-}
-.anc-toggle.on {
+/* The print options sit in the card header as pills of the Close button's own
+   size; one that is on takes the accent. */
+.pv-toggle.on {
   background: var(--qv-lime);
   color: var(--qv-ink);
   border-color: var(--qv-lime);
-  opacity: 1;
+}
+.pv-toggle + .pv-close {
+  margin-left: 8px;
 }
 
 .pv-state {

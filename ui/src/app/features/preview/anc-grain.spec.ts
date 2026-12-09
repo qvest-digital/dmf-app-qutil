@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { AncCaptions, AncElement, AncGrain } from '../../core/api/models';
-import { AncGrainView, PAST_FADE_MS, PAST_HOLD_MS, PAST_MAX, asciiOf } from './anc-grain';
+import {
+  AncGrainView,
+  GRAIN_MAX,
+  PAST_FADE_MS,
+  PAST_HOLD_MS,
+  PAST_TICK_MS,
+  asciiOf,
+} from './anc-grain';
 
 /**
  * The caption text of an ANC data flow.
@@ -134,62 +141,40 @@ describe('AncGrainView packet bytes', () => {
     expect(render(grain).querySelector('.anc-udw')!.textContent!.trim().split(' ').length).toBe(40);
   });
 
-  it('shows the characters only once asked, and again hides them', () => {
+  it('shows the characters only while ascii is on', () => {
     const fixture = TestBed.createComponent(AncGrainView);
     fixture.componentRef.setInput('grain', grain);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const toggle = el.querySelectorAll<HTMLButtonElement>('.anc-toggle')[0];
 
     expect(el.querySelector('.anc-ascii')).toBeNull();
-    toggle.click();
+    fixture.componentRef.setInput('ascii', true);
     fixture.detectChanges();
     expect(el.querySelector('.anc-ascii')!.textContent).toBe(asciiOf(words));
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    toggle.click();
+    fixture.componentRef.setInput('ascii', false);
     fixture.detectChanges();
     expect(el.querySelector('.anc-ascii')).toBeNull();
   });
 
-  it('keeps the ASCII choice for the next card', () => {
-    const first = TestBed.createComponent(AncGrainView);
-    first.componentRef.setInput('grain', grain);
-    first.detectChanges();
-    first.nativeElement.querySelector('.anc-toggle').click();
-
-    const el = render(grain);
-    expect(el.querySelector('.anc-ascii')).not.toBeNull();
-  });
-
-  it('wraps a packet only once all bytes are asked for, and remembers it', () => {
+  it('wraps a packet only while all bytes are asked for', () => {
     const fixture = TestBed.createComponent(AncGrainView);
     fixture.componentRef.setInput('grain', grain);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const all = el.querySelectorAll<HTMLButtonElement>('.anc-toggle')[1];
 
-    expect(all.textContent!.trim()).toBe('ALL BYTES');
     expect(el.querySelector('.anc-pkt')!.classList.contains('all')).toBe(false);
-    all.click();
+    fixture.componentRef.setInput('allBytes', true);
     fixture.detectChanges();
     expect(el.querySelector('.anc-pkt')!.classList.contains('all')).toBe(true);
-    expect(render(grain).querySelector('.anc-pkt')!.classList.contains('all')).toBe(true);
-  });
-
-  it('offers no toggle for a grain without packets', () => {
-    expect(
-      render({ flow: 'f', ancCount: 0, elements: [] }).querySelector('.anc-toggle'),
-    ).toBeNull();
   });
 });
 
 /**
- * Timecode is in every grain, so the latest one is what matters. Anything else
- * -- a SCTE-104 splice, a caption packet -- is usually in one grain and gone by
- * the next poll; it stays on the card for a while after it was last seen so an
- * operator gets to read it at all.
+ * A flow with packets in every grain needs each packet read against its grain,
+ * so the card keeps one block per polled grain with all its packets, newest
+ * first, and lets a block fade out once it has not been refreshed for a while.
  */
-describe('AncGrainView past packets', () => {
+describe('AncGrainView grain blocks', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     const store = new Map<string, string>();
@@ -239,73 +224,151 @@ describe('AncGrainView past packets', () => {
         vi.advanceTimersByTime(ms);
         fixture.detectChanges();
       },
-      descs: () => texts(el, '.anc-pkt .anc-desc'),
+      blocks: () => Array.from(el.querySelectorAll('.anc-gb')),
     };
   }
 
-  it('replaces the timecode packet with each grain', () => {
-    const v = mount(grainOf(1, atc(1)));
+  it('lists the packets under the grain they came in, newest grain first', () => {
+    const v = mount(grainOf(1, atc(1), other(0x10)));
     v.show(grainOf(2, atc(2)));
+    v.show(grainOf(3, atc(3), other(0x30), other(0x31)));
 
-    expect(v.descs()).toEqual(['ATC']);
-    expect(v.el.querySelector('.anc-tc-v')!.textContent).toBe('00:00:00:02');
-    expect(v.el.querySelector('.anc-pkt')!.classList.contains('past')).toBe(false);
-    expect(v.el.querySelector('.anc-seen')).toBeNull();
+    expect(texts(v.el, '.anc-gb-head')).toEqual([
+      'grain 3 00:00:00:03 3 packets 0.0 s ago',
+      'grain 2 00:00:00:02 1 packets 0.0 s ago',
+      'grain 1 00:00:00:01 2 packets 0.0 s ago',
+    ]);
+    expect(texts(v.blocks()[0] as HTMLElement, '.anc-udw')).toEqual([
+      '0x30 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00',
+      '0x30 0x02',
+      '0x31 0x02',
+    ]);
   });
 
-  it('keeps any other packet listed after a grain without it, with its age', () => {
-    const v = mount(grainOf(1, atc(1), other(0x10)));
+  it('shows the same packet bytes once per grain instead of merging them', () => {
+    const v = mount(grainOf(1, other(0x10)));
+    v.show(grainOf(2, other(0x10)));
+
+    expect(v.blocks().length).toBe(2);
+  });
+
+  it('states how long ago a grain was polled', () => {
+    const v = mount(grainOf(1, atc(1)));
     v.wait(2000);
     v.show(grainOf(2, atc(2)));
 
-    expect(v.descs()).toEqual(['ATC', 'SCTE-104']);
-    const past = v.el.querySelectorAll('.anc-pkt')[1];
-    expect(past.classList.contains('past')).toBe(true);
-    expect(past.classList.contains('fading')).toBe(false);
-    expect(past.querySelector('.anc-seen')!.textContent).toBe('2 s ago');
-    expect(past.querySelector('.anc-udw')!.textContent!.trim()).toBe('0x10 0x02');
+    expect(v.blocks().map((b) => b.querySelector('.anc-seen')!.textContent)).toEqual([
+      '0.0 s ago',
+      '2.0 s ago',
+    ]);
   });
 
-  it('fades a past packet after five seconds and then removes it', () => {
-    const v = mount(grainOf(1, other(0x10)));
-    v.show(grainOf(2, atc(1)));
+  it('states the age in seconds with one decimal', () => {
+    const v = mount(grainOf(1, atc(1)));
+    const age = () => v.el.querySelector('.anc-seen')!.textContent;
+
+    v.wait(300);
+    expect(age()).toBe('0.3 s ago');
+    v.wait(600);
+    expect(age()).toBe('0.9 s ago');
+    v.wait(PAST_TICK_MS);
+    expect(age()).toBe('1.0 s ago');
+  });
+
+  it('fades a block after five seconds and then removes it', () => {
+    const v = mount(grainOf(1, atc(1)));
 
     v.wait(PAST_HOLD_MS - 500);
-    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(false);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(false);
     v.wait(500);
-    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(true);
-    v.wait(PAST_FADE_MS);
-    expect(v.el.querySelector('.anc-pkt.past')).toBeNull();
-    expect(v.descs()).toEqual(['ATC']);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(true);
+    v.wait(PAST_FADE_MS + PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
   });
 
-  it('refreshes a repeated packet instead of listing it twice', () => {
+  it('does not refresh a block when the poll lands on the same grain again', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(PAST_HOLD_MS);
+    v.show(grainOf(1, atc(1)));
+    v.wait(PAST_FADE_MS + PAST_TICK_MS);
+
+    expect(v.blocks().length).toBe(0);
+  });
+
+  it('does not call a grain empty that carries packets once its block has expired', () => {
     const v = mount(grainOf(1, other(0x10)));
-    v.wait(PAST_HOLD_MS);
-    v.show(grainOf(2, other(0x10)));
 
-    expect(v.descs()).toEqual(['SCTE-104']);
-    expect(v.el.querySelector('.anc-pkt.past')!.classList.contains('fading')).toBe(false);
-    v.wait(PAST_HOLD_MS);
-    expect(v.el.querySelector('.anc-pkt.past')).not.toBeNull();
+    v.wait(PAST_HOLD_MS + PAST_FADE_MS + PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
+    expect(texts(v.el, '.anc-note').filter((t) => t.startsWith('no ANC'))).toEqual([]);
   });
 
-  it('does not refresh a packet when the poll lands on the same grain again', () => {
+  it('says a grain has no packets only while no earlier block is on screen', () => {
+    const empty: AncGrain = { flow: 'f', index: 2, ancCount: 0, declaredCount: 0, elements: [] };
     const v = mount(grainOf(1, other(0x10)));
-    v.wait(PAST_HOLD_MS);
-    v.show(grainOf(1, other(0x10)));
-    v.wait(PAST_FADE_MS);
+    const note = () => texts(v.el, '.anc-note').filter((t) => t.startsWith('no ANC'));
 
-    expect(v.el.querySelector('.anc-pkt.past')).toBeNull();
+    v.show(empty);
+    expect(v.blocks().length).toBe(1);
+    expect(note()).toEqual([]);
+
+    v.wait(PAST_HOLD_MS + PAST_FADE_MS + PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
+    expect(note()).toEqual(['no ANC packets in this grain']);
+    expect(v.el.querySelector('.anc-head .anc-note')).not.toBeNull();
   });
 
-  it('keeps no more than the newest PAST_MAX packets', () => {
-    const v = mount(grainOf(0, other(0)));
-    for (let i = 1; i <= PAST_MAX + 5; i++) v.show(grainOf(i, other(i)));
+  it('leaves the packet count to the blocks, not the latest grain', () => {
+    const v = mount(grainOf(1, atc(1), other(0x10)));
 
-    const firsts = texts(v.el, '.anc-pkt.past .anc-udw').map((t) => t.split(' ')[0]);
-    expect(firsts.length).toBe(PAST_MAX);
-    expect(firsts[0]).toBe('0x25');
+    expect(v.el.querySelector('.anc-head')!.textContent).not.toContain('packets');
+    expect(v.el.querySelector('.anc-gb-head')!.textContent).toContain('2 packets');
+  });
+
+  it('files every grain a cursor response lists, newest first', () => {
+    const v = mount(grainOf(1, atc(1)));
+    const list = [grainOf(2, atc(2)), grainOf(3, atc(3), other(1)), grainOf(4, atc(4))];
+    v.show({ ...grainOf(4, atc(4)), grains: list, gap: false });
+
+    const grains = v.blocks().map((b) => b.querySelector('.anc-gb-head .anc-v')!.textContent);
+    expect(grains).toEqual(['4', '3', '2', '1']);
+  });
+
+  it('files nothing when the cursor lists no grain and the newest was seen', () => {
+    const v = mount(grainOf(7, atc(7)));
+    v.show({ ...grainOf(7, atc(7)), grains: [], gap: false });
+    expect(v.blocks().length).toBe(1);
+  });
+
+  it('takes the newest grain of a flow that restarted at a lower index', () => {
+    const v = mount(grainOf(900, atc(1)));
+    v.show({ ...grainOf(3, atc(3)), grains: [], gap: false });
+    expect(v.blocks().map((b) => b.querySelector('.anc-gb-head .anc-v')!.textContent)).toEqual([
+      '3',
+      '900',
+    ]);
+  });
+
+  it('builds no more than GRAIN_MAX blocks out of one long list', () => {
+    const v = mount(grainOf(0, atc(0)));
+    const list = Array.from({ length: GRAIN_MAX * 4 }, (_, i) => grainOf(i + 1, atc(i + 1)));
+    v.show({ ...list[list.length - 1], grains: list, gap: true });
+
+    const grains = v
+      .blocks()
+      .map((b) => Number(b.querySelector('.anc-gb-head .anc-v')!.textContent));
+    expect(grains.length).toBe(GRAIN_MAX);
+    expect(grains[0]).toBe(GRAIN_MAX * 4);
+    expect(grains[GRAIN_MAX - 1]).toBe(GRAIN_MAX * 3 + 1);
+  });
+
+  it('keeps no more than the newest GRAIN_MAX grains', () => {
+    const v = mount(grainOf(0, atc(0)));
+    for (let i = 1; i <= GRAIN_MAX + 5; i++) v.show(grainOf(i, atc(i)));
+
+    const grains = v.blocks().map((b) => b.querySelector('.anc-gb-head .anc-v')!.textContent);
+    expect(grains.length).toBe(GRAIN_MAX);
+    expect(grains[0]).toBe(`${GRAIN_MAX + 5}`);
   });
 });
 

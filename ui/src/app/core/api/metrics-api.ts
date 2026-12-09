@@ -176,10 +176,13 @@ export class MetricsApi {
 
   /**
    * The latest decoded ANC grain of a data flow. Polled: there is no stream to
-   * subscribe to, only whatever the current grain carries.
+   * subscribe to, only whatever the current grain carries. `since` is the last
+   * grain index already held, which a reader with the cursor answers with every
+   * grain after it.
    */
-  ancGrain(uuid: string): Observable<AncGrain> {
-    return this.http.get<AncGrain>(`/api/anc/${encodeURIComponent(uuid)}`);
+  ancGrain(uuid: string, since?: number): Observable<AncGrain> {
+    const query = since === undefined ? '' : `?since=${since}`;
+    return this.http.get<AncGrain>(`/api/anc/${encodeURIComponent(uuid)}${query}`);
   }
 
   /**

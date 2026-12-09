@@ -69,6 +69,11 @@ describe('FlowPreview channel pairs', () => {
     expect(buttons().map((b) => b.textContent?.trim())).toEqual(['1/2', '3/4', '5']);
   });
 
+  it('keeps the status line of a sound card even while it is empty', () => {
+    openAudio(2);
+    expect(fixture.nativeElement.querySelector('.pv-state')).not.toBeNull();
+  });
+
   it('offers no choice when the flow is a single pair', () => {
     openAudio(2);
     expect(buttons()).toHaveLength(0);
@@ -220,9 +225,113 @@ describe('FlowPreview ANC data', () => {
     expect(text()).toContain('0x01 0x21 0x42 0x02');
   });
 
+  it('offers the print options in the header beside the close button, packets or not', () => {
+    const actions = (fixture.nativeElement as HTMLElement).querySelector('.pv-actions')!;
+    const labels = () =>
+      Array.from(actions.querySelectorAll('button')).map((b) => b.textContent!.trim());
+
+    expect(labels()).toEqual(['ASCII', 'ALL BYTES', '\u2715']);
+    flushGrain();
+    expect(labels()).toEqual(['ASCII', 'ALL BYTES', '\u2715']);
+  });
+
+  it('keeps the ASCII choice for the next card', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    });
+    const store = new Map<string, string>();
+    try {
+      const own = TestBed.createComponent(FlowPreview);
+      own.componentRef.setInput('request', { id: ANC, label: 'x', format: 'data', channels: 0 });
+      own.detectChanges();
+      http.match(() => true).forEach((r) => r.flush({ format: 'data', anc: `/api/anc/${ANC}` }));
+      own.detectChanges();
+      const toggle = own.nativeElement.querySelector('.pv-toggle') as HTMLButtonElement;
+
+      toggle.click();
+      own.detectChanges();
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(toggle.classList.contains('on')).toBe(true);
+
+      const next = TestBed.createComponent(FlowPreview);
+      next.componentRef.setInput('request', { id: ANC, label: 'x', format: 'data', channels: 0 });
+      next.detectChanges();
+      expect(next.nativeElement.querySelector('.pv-toggle').classList.contains('on')).toBe(true);
+      own.destroy();
+      next.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reserves no empty status line under the packets', () => {
+    flushGrain();
+    expect(fixture.nativeElement.querySelector('.pv-state')).toBeNull();
+  });
+
   it('says so when the header count disagrees with the packets', () => {
     flushGrain();
     expect(text()).toContain('header declares ANC_Count 0');
+    const note = Array.from(
+      fixture.nativeElement.querySelectorAll('.anc-note') as NodeListOf<HTMLElement>,
+    ).find((n) => n.textContent?.includes('ANC_Count'));
+    expect(note?.closest('.anc-head')).not.toBeNull();
+  });
+
+  it('asks for what came after the newest grain it has', () => {
+    vi.useFakeTimers();
+    try {
+      flushGrain();
+      vi.advanceTimersByTime(100);
+      http.expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`).flush({
+        ...GRAIN,
+        index: GRAIN.index + 3,
+        grains: [GRAIN.index + 1, GRAIN.index + 2, GRAIN.index + 3].map((index) => ({
+          ...GRAIN,
+          index,
+        })),
+        gap: false,
+      });
+      fixture.detectChanges();
+      vi.advanceTimersByTime(100);
+      http.expectOne(`/api/anc/${ANC}?since=${GRAIN.index + 3}`).flush(GRAIN);
+      expect(fixture.nativeElement.querySelectorAll('.anc-gb').length).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('works with a reader that does not know the cursor', () => {
+    vi.useFakeTimers();
+    try {
+      flushGrain();
+      vi.advanceTimersByTime(100);
+      http
+        .expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`)
+        .flush({ ...GRAIN, index: GRAIN.index + 1 });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelectorAll('.anc-gb').length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops the read failure once a later poll succeeds', () => {
+    vi.useFakeTimers();
+    try {
+      http
+        .expectOne(`/api/anc/${ANC}`)
+        .flush({ error: 'flow gone' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(text()).toContain('grain read failed: flow gone');
+
+      vi.advanceTimersByTime(100);
+      flushGrain();
+      expect(text()).not.toContain('grain read failed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drops the read failure once a later poll succeeds', () => {

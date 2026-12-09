@@ -14,6 +14,7 @@ import { AncGrain, PreviewSession } from '../../core/api/models';
 import { HlsHandle, hlsPlay } from '../../core/player/hls-player';
 import { PlayerRegistry } from '../../core/player/player-registry';
 import { WhepHandle, WhepStats, whep } from '../../core/player/whep';
+import { readFlag, writeFlag } from '../../shared/stored-flag';
 import { VideoShell } from '../../shared/video-shell';
 import { AncGrainView } from './anc-grain';
 import { AudioMeters, PairStream, pairKey } from './audio-meters';
@@ -37,6 +38,8 @@ const HLS_RETRY_MS = 4000;
 const ANC_POLL_MS = 100;
 /** Names this card as a holder of the path, so the aggregator can count holders. */
 const OWNER = 'preview';
+const ANC_ASCII_KEY = 'qutil.anc.ascii';
+const ANC_ALL_BYTES_KEY = 'qutil.anc.allBytes';
 /** Pairs a card connects to at once for a wide flow: one path and one WHEP
  *  connection each, so this also caps how many run in parallel. */
 const MAX_PARALLEL_CHANNELS = 12;
@@ -93,6 +96,27 @@ const WHEP_STABLE_MS = 60000;
       <div class="pv-head">
         <span>{{ title() }}</span>
         <span class="pv-actions">
+          @if (isData()) {
+            <!-- Always there, so the card does not move when packets come and go. -->
+            <button
+              class="btn pv-toggle"
+              type="button"
+              [class.on]="ancAscii()"
+              [attr.aria-pressed]="ancAscii()"
+              (click)="setAncAscii(!ancAscii())"
+            >
+              ASCII
+            </button>
+            <button
+              class="btn pv-toggle"
+              type="button"
+              [class.on]="ancAllBytes()"
+              [attr.aria-pressed]="ancAllBytes()"
+              (click)="setAncAllBytes(!ancAllBytes())"
+            >
+              ALL BYTES
+            </button>
+          }
           @if (!isAudio() && !isData()) {
             <button class="btn pv-full" type="button" (click)="full.set(!full())">
               {{ full() ? 'Exit full window' : 'Full window' }}
@@ -102,7 +126,7 @@ const WHEP_STABLE_MS = 60000;
         </span>
       </div>
       @if (isData()) {
-        <mv-anc-grain [grain]="anc()" />
+        <mv-anc-grain [grain]="anc()" [ascii]="ancAscii()" [allBytes]="ancAllBytes()" />
       } @else {
         <!-- Audio flows have nothing to show, so the meters take the video's place
              and the element collapses to just its transport controls (volume and
@@ -131,7 +155,11 @@ const WHEP_STABLE_MS = 60000;
           />
         </div>
       }
-      <div class="pv-state">{{ state() }}</div>
+      <!-- A picture reserves the line so a message does not move it; a data card
+           has nothing under the packets to protect. -->
+      @if (state() || !isData()) {
+        <div class="pv-state">{{ state() }}</div>
+      }
       @if (measure()) {
         <div class="pv-meas">{{ measure() }}</div>
       }
@@ -148,6 +176,20 @@ export class FlowPreview {
   // Optional: a data card renders neither, because ANC has nothing to play.
   private readonly shell = viewChild(VideoShell);
   private readonly meters = viewChild(AudioMeters);
+
+  /** How a data card prints its packets; kept for the next card. */
+  protected readonly ancAscii = signal(readFlag(ANC_ASCII_KEY));
+  protected readonly ancAllBytes = signal(readFlag(ANC_ALL_BYTES_KEY));
+
+  protected setAncAscii(on: boolean): void {
+    this.ancAscii.set(on);
+    writeFlag(ANC_ASCII_KEY, on);
+  }
+
+  protected setAncAllBytes(on: boolean): void {
+    this.ancAllBytes.set(on);
+    writeFlag(ANC_ALL_BYTES_KEY, on);
+  }
 
   protected readonly title = signal('Preview');
   protected readonly state = signal('');
@@ -203,6 +245,8 @@ export class FlowPreview {
   private readonly streamsByPair = new Map<string, MediaStream>();
   private readonly pairSessions = new Map<string, { pair: number[]; session: PreviewSession }>();
   private ancTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The newest grain index the card has, sent so a reader can list what came since. */
+  private ancSince: number | undefined;
   private whepTimer: ReturnType<typeof setTimeout> | undefined;
   private whepBackoffMs = WHEP_RETRY_MS;
 
@@ -411,6 +455,7 @@ export class FlowPreview {
     if (!session || !id) return;
     if (session.format === 'data') {
       this.state.set('');
+      this.ancSince = undefined;
       this.pollAnc(id);
       return;
     }
@@ -424,11 +469,12 @@ export class FlowPreview {
    * seeing as an error beside the last packets rather than as a blank card.
    */
   private pollAnc(id: string): void {
-    this.api.ancGrain(id).subscribe({
+    this.api.ancGrain(id, this.ancSince).subscribe({
       next: (grain) => {
         if (this.sessionId !== id) return;
         this.state.set('');
         this.anc.set(grain);
+        if (grain.index !== undefined) this.ancSince = grain.index;
         this.ancTimer = setTimeout(() => this.pollAnc(id), ANC_POLL_MS);
       },
       error: (err: { error?: { error?: string } }) => {

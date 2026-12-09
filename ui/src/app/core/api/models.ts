@@ -281,9 +281,8 @@ export interface AncElement {
   parityOk?: boolean;
 }
 
-/** The latest grain of an ANC data flow. */
-export interface AncGrain {
-  flow: string;
+/** One grain of an ANC data flow, as the reader decodes it. */
+export interface AncGrainEntry {
   index?: number;
   flags?: number;
   grainSize?: number;
@@ -298,9 +297,22 @@ export interface AncGrain {
   declaredCount?: number;
   ancCount?: number;
   elements?: AncElement[];
+}
+
+/**
+ * The latest grain of an ANC data flow. Asked with `since`, a reader that has
+ * the cursor adds every grain after that index; an older one leaves both
+ * `grains` and `gap` out and the response is the newest grain alone.
+ */
+export interface AncGrain extends AncGrainEntry {
+  flow: string;
   /** Absent until the flow has carried a caption distribution packet. */
   captions?: AncCaptions;
   error?: string;
+  /** Every grain after `since`, oldest first, ending with the newest. */
+  grains?: AncGrainEntry[];
+  /** Grains after `since` had already left the reader's ring. */
+  gap?: boolean;
 }
 
 /** One caption channel or service: what is on screen now, top row first. */
