@@ -50,10 +50,11 @@ docker build -t ghcr.io/qvest-digital/mxl-dmf-demo-app/ui:dev .
 ```
 
 The image is `caddy:2-alpine` with `dist/mxl-multiviewer/browser` copied to
-`/srv`. The Caddyfile is deliberately **not** baked in -- it stays a
-ConfigMap the chart renders from `charts/qutil/files/Caddyfile`, so the routes
-above stay editable through GitOps without rebuilding. To serve the image by
-hand:
+`/srv`, plus the build's `3rdpartylicenses.txt`, served at
+`/3rdpartylicenses.txt`. The Caddyfile is deliberately **not** baked in --
+it stays a ConfigMap the chart renders from `charts/qutil/files/Caddyfile`,
+so the routes above stay editable through GitOps without rebuilding. To serve
+the image by hand:
 
 ```bash
 docker run --rm -p 8080:8080 \
