@@ -153,27 +153,29 @@ const WHEP_STABLE_MS = 60000;
         <!-- Audio flows have nothing to show, so the meters take the video's place
              and the element collapses to just its transport controls (volume and
              mute still matter). -->
-        <mv-audio-meters [show]="isAudio()" [sourcePeaks]="levels()" [selected]="selected()" />
-        @if (pairs().length > 1) {
-          <div class="pv-chans">
-            <span class="pv-chans-label">listen to</span>
-            @for (pair of pairs(); track pair[0]) {
-              <button
-                class="btn pv-chan"
-                type="button"
-                [class.on]="isPlaying(pair)"
-                (click)="pick(pair)"
-              >
-                {{ pairLabel(pair) }}
-              </button>
-            }
-          </div>
-        }
-        <mv-video-shell
-          [videoClass]="isAudio() ? 'pv-video audio-only' : 'pv-video'"
-          [controls]="true"
-          [muted]="false"
-        />
+        <div class="pv-media">
+          <mv-audio-meters [show]="isAudio()" [sourcePeaks]="levels()" [selected]="selected()" />
+          @if (pairs().length > 1) {
+            <div class="pv-chans">
+              <span class="pv-chans-label">listen to</span>
+              @for (pair of pairs(); track pair[0]) {
+                <button
+                  class="btn pv-chan"
+                  type="button"
+                  [class.on]="isPlaying(pair)"
+                  (click)="pick(pair)"
+                >
+                  {{ pairLabel(pair) }}
+                </button>
+              }
+            </div>
+          }
+          <mv-video-shell
+            [videoClass]="isAudio() ? 'pv-video audio-only' : 'pv-video'"
+            [controls]="true"
+            [muted]="false"
+          />
+        </div>
       }
       <!-- A picture reserves the line so a message does not move it; a data card
            has nothing under the packets to protect. -->
