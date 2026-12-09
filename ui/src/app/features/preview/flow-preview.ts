@@ -40,6 +40,7 @@ const ANC_POLL_MS = 100;
 const OWNER = 'preview';
 const ANC_ASCII_KEY = 'qutil.anc.ascii';
 const ANC_ALL_BYTES_KEY = 'qutil.anc.allBytes';
+const ANC_ALL_GRAINS_KEY = 'qutil.anc.allGrains';
 /** Pairs a card connects to at once for a wide flow: one path and one WHEP
  *  connection each, so this also caps how many run in parallel. */
 const MAX_PARALLEL_CHANNELS = 12;
@@ -118,6 +119,15 @@ const WHEP_STABLE_MS = 60000;
             <button
               class="btn pv-toggle"
               type="button"
+              [class.on]="ancAllGrains()"
+              [attr.aria-pressed]="ancAllGrains()"
+              (click)="setAncAllGrains(!ancAllGrains())"
+            >
+              ALL GRAINS
+            </button>
+            <button
+              class="btn pv-toggle"
+              type="button"
               [class.on]="ancAscii()"
               [attr.aria-pressed]="ancAscii()"
               (click)="setAncAscii(!ancAscii())"
@@ -147,6 +157,7 @@ const WHEP_STABLE_MS = 60000;
           [grain]="anc()"
           [ascii]="ancAscii()"
           [allBytes]="ancAllBytes()"
+          [allGrains]="ancAllGrains()"
           [paused]="ancPaused()"
         />
       } @else {
@@ -202,6 +213,13 @@ export class FlowPreview {
   /** How a data card prints its packets; kept for the next card. */
   protected readonly ancAscii = signal(readFlag(ANC_ASCII_KEY));
   protected readonly ancAllBytes = signal(readFlag(ANC_ALL_BYTES_KEY));
+  /** Every grain held instead of the newest one; kept for the next card. */
+  protected readonly ancAllGrains = signal(readFlag(ANC_ALL_GRAINS_KEY));
+
+  protected setAncAllGrains(on: boolean): void {
+    this.ancAllGrains.set(on);
+    writeFlag(ANC_ALL_GRAINS_KEY, on);
+  }
 
   protected setAncAscii(on: boolean): void {
     this.ancAscii.set(on);

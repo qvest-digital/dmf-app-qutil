@@ -196,6 +196,11 @@ describe('FlowPreview ANC data', () => {
     fixture.destroy();
     http.match(() => true).forEach((req) => req.flush({}));
     http.verify();
+    try {
+      localStorage.removeItem('qutil.anc.allGrains');
+    } catch {
+      // No storage, nothing was kept.
+    }
   });
 
   function flushGrain(): void {
@@ -232,38 +237,38 @@ describe('FlowPreview ANC data', () => {
         (b) => b.getAttribute('aria-label') ?? b.textContent!.trim(),
       );
 
-    expect(labels()).toEqual(['Pause', 'ASCII', 'ALL BYTES', '\u2715']);
+    expect(labels()).toEqual(['Pause', 'ALL GRAINS', 'ASCII', 'ALL BYTES', '\u2715']);
     flushGrain();
-    expect(labels()).toEqual(['Pause', 'ASCII', 'ALL BYTES', '\u2715']);
+    expect(labels()).toEqual(['Pause', 'ALL GRAINS', 'ASCII', 'ALL BYTES', '\u2715']);
   });
 
-  it('keeps the ASCII choice for the next card', () => {
+  it.each(['ASCII', 'ALL GRAINS'])('keeps the %s choice for the next card', (label) => {
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => store.set(k, v),
     });
     const store = new Map<string, string>();
+    const toggle = (card: ComponentFixture<FlowPreview>) =>
+      Array.from(
+        (card.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.pv-toggle'),
+      ).find((b) => b.textContent!.trim() === label)!;
     try {
       const own = TestBed.createComponent(FlowPreview);
       own.componentRef.setInput('request', { id: ANC, label: 'x', format: 'data', channels: 0 });
       own.detectChanges();
       http.match(() => true).forEach((r) => r.flush({ format: 'data', anc: `/api/anc/${ANC}` }));
       own.detectChanges();
-      const toggle = own.nativeElement.querySelector(
-        '.pv-toggle:not(.pv-play)',
-      ) as HTMLButtonElement;
 
-      toggle.click();
+      expect(toggle(own).classList.contains('on')).toBe(false);
+      toggle(own).click();
       own.detectChanges();
-      expect(toggle.getAttribute('aria-pressed')).toBe('true');
-      expect(toggle.classList.contains('on')).toBe(true);
+      expect(toggle(own).getAttribute('aria-pressed')).toBe('true');
+      expect(toggle(own).classList.contains('on')).toBe(true);
 
       const next = TestBed.createComponent(FlowPreview);
       next.componentRef.setInput('request', { id: ANC, label: 'x', format: 'data', channels: 0 });
       next.detectChanges();
-      expect(
-        next.nativeElement.querySelector('.pv-toggle:not(.pv-play)').classList.contains('on'),
-      ).toBe(true);
+      expect(toggle(next).classList.contains('on')).toBe(true);
       own.destroy();
       next.destroy();
     } finally {
@@ -285,10 +290,20 @@ describe('FlowPreview ANC data', () => {
     expect(note?.closest('.anc-head')).not.toBeNull();
   });
 
+  function showAllGrains(): void {
+    const toggle = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.pv-toggle'),
+    ).find((b) => b.textContent!.trim() === 'ALL GRAINS')!;
+    // The choice is kept in the browser, so an earlier test may have left it on.
+    if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
+    fixture.detectChanges();
+  }
+
   it('asks for what came after the newest grain it has', () => {
     vi.useFakeTimers();
     try {
       flushGrain();
+      showAllGrains();
       vi.advanceTimersByTime(100);
       http.expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`).flush({
         ...GRAIN,
@@ -312,6 +327,7 @@ describe('FlowPreview ANC data', () => {
     vi.useFakeTimers();
     try {
       flushGrain();
+      showAllGrains();
       vi.advanceTimersByTime(100);
       http
         .expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`)
