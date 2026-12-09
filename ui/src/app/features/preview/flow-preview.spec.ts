@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { FlowPreview } from './flow-preview';
 import { PreviewController } from './preview-controller';
 
@@ -312,6 +313,23 @@ describe('FlowPreview ANC data', () => {
         .flush({ ...GRAIN, index: GRAIN.index + 1 });
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelectorAll('.anc-gb').length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops the read failure once a later poll succeeds', () => {
+    vi.useFakeTimers();
+    try {
+      http
+        .expectOne(`/api/anc/${ANC}`)
+        .flush({ error: 'flow gone' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(text()).toContain('grain read failed: flow gone');
+
+      vi.advanceTimersByTime(100);
+      flushGrain();
+      expect(text()).not.toContain('grain read failed');
     } finally {
       vi.useRealTimers();
     }

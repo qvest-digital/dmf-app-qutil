@@ -21,7 +21,8 @@
 #   POST   /api/preview/<uuid>     -> provision a mediamtx path for a flow
 #   GET    /api/preview/<uuid>     -> whether an audio preview is producing yet
 #   DELETE /api/preview/<uuid>     -> release this owner's hold on the path
-#   GET    /api/anc/<uuid>         -> the latest decoded ANC grain of a data flow
+#   GET    /api/anc/<uuid>[?since=<i>] -> the latest decoded ANC grain of a data flow,
+#                                      and with since every grain after index i
 #   GET    /api/services           -> the bookings this release made and the
 #                                    addresses they publish, external where any
 #   GET    /api/generators         -> the writer claims the UI booked
@@ -2457,18 +2458,28 @@ def preview_status(uuid):
     }
 
 
-def anc_grain(uuid):
+def anc_grain(uuid, since=""):
     """The latest RFC-8331 grain of an ANC flow, as the reader decodes it.
 
     Proxied rather than parsed here: reading a grain needs libmxl and the node's
     domain, which is a media function's job and not this aggregator's.
+
+    `since` is the last grain index the caller already has. A reader that knows
+    it answers with every grain after it as well; one that does not ignores it
+    and answers with the newest grain alone.
     """
     refused = _flow_id_error(uuid)
     if refused:
         return refused
+    if since and not (since.isascii() and since.isdigit()):
+        return 400, {"error": "since must be a grain index"}
     domain, flow_id = _split_ref(uuid)
     query = f"/grain?flow={flow_id}"
-    return _anc_preview(query + (f"&domain={domain}" if domain else ""))
+    if domain:
+        query += f"&domain={domain}"
+    if since:
+        query += f"&since={since}"
+    return _anc_preview(query)
 
 
 def preview_del(uuid, owner="overlay"):
@@ -4561,8 +4572,10 @@ class H(BaseHTTPRequestHandler):
             # data preview is a look at what a grain currently carries rather
             # than a stream something plays.
             uuid, _, _, _ = self._preview_args()
+            since = urllib.parse.parse_qs(
+                urllib.parse.urlsplit(self.path).query).get("since", [""])[0]
             try:
-                code, res = anc_grain(uuid)
+                code, res = anc_grain(uuid, since)
             except Exception as e:
                 code, res = 500, {"error": str(e)}
             self._send(code, res)
