@@ -399,6 +399,22 @@ class PreviewInAnotherDomain(unittest.TestCase):
             agg.anc_grain(primary)
         self.assertEqual(seen, ["/grain?flow=" + primary])
 
+    def test_since_is_handed_to_the_reader(self):
+        seen = []
+        with mock.patch.object(agg, "_anc_preview", lambda q: seen.append(q) or (200, {})):
+            agg.anc_grain(self.DATA, "184073")
+        self.assertEqual(
+            seen, ["/grain?flow=5fd00000-0000-4000-8000-0000000000d3&domain=studio-x&since=184073"])
+
+    def test_a_since_that_is_not_an_index_never_reaches_the_reader(self):
+        seen = []
+        with mock.patch.object(agg, "_anc_preview", lambda q: seen.append(q) or (200, {})):
+            for bad in ("-1", "x", "1.5", "1&domain=other", "\u0663"):
+                code, res = agg.anc_grain(self.DATA, bad)
+                self.assertEqual(code, 400, bad)
+                self.assertIn("since", res["error"])
+        self.assertEqual(seen, [])
+
 
 class PathList:
     """Stands in for _mtx, answering /v3/paths/list from a fixture."""
