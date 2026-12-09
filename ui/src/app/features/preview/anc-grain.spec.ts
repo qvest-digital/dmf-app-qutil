@@ -290,6 +290,68 @@ describe('AncGrainView grain blocks', () => {
     expect(v.blocks().length).toBe(0);
   });
 
+  const topTimecode = (el: HTMLElement) => el.querySelector('.anc-tc-v')?.textContent;
+
+  it('steps the top timecode through the grains of one response', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(90);
+    const list = [grainOf(2, atc(2)), grainOf(3, atc(3)), grainOf(4, atc(4))];
+    v.show({ ...list[2], grains: list });
+
+    expect(topTimecode(v.el)).toBe('00:00:00:02');
+    v.wait(30);
+    expect(topTimecode(v.el)).toBe('00:00:00:03');
+    v.wait(30);
+    expect(topTimecode(v.el)).toBe('00:00:00:04');
+  });
+
+  it('spreads a batch over the last poll interval, not over a stall before it', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(1000);
+    v.show({ ...grainOf(1, atc(1)), grains: [] });
+    v.wait(100);
+    const list = [grainOf(2, atc(2)), grainOf(3, atc(3)), grainOf(4, atc(4))];
+    v.show({ ...list[2], grains: list });
+
+    expect(topTimecode(v.el)).toBe('00:00:00:02');
+    v.wait(40);
+    expect(topTimecode(v.el)).toBe('00:00:00:03');
+    v.wait(40);
+    expect(topTimecode(v.el)).toBe('00:00:00:04');
+  });
+
+  it('shows the timecode of a lone grain at once', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(100);
+    v.show(grainOf(5, atc(5)));
+    expect(topTimecode(v.el)).toBe('00:00:00:05');
+  });
+
+  it('lets a newer response take over a run that has not finished', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(90);
+    const first = [grainOf(2, atc(2)), grainOf(3, atc(3)), grainOf(4, atc(4))];
+    v.show({ ...first[2], grains: first });
+    v.wait(30);
+    const second = [grainOf(5, atc(5)), grainOf(6, atc(6))];
+    v.show({ ...second[1], grains: second });
+
+    expect(topTimecode(v.el)).toBe('00:00:00:05');
+    v.wait(200);
+    expect(topTimecode(v.el)).toBe('00:00:00:06');
+  });
+
+  it('holds the top timecode while paused', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(90);
+    const list = [grainOf(2, atc(2)), grainOf(3, atc(3)), grainOf(4, atc(4))];
+    v.show({ ...list[2], grains: list });
+    v.pause(true);
+    v.wait(1000);
+
+    expect(topTimecode(v.el)).toBe('00:00:00:02');
+  });
+
   it('holds its blocks, their age and their opacity while paused', () => {
     const v = mount(grainOf(1, atc(1)));
     v.wait(3000);
