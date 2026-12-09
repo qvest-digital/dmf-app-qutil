@@ -425,6 +425,7 @@ export class FlowPreview {
     this.api.ancGrain(id).subscribe({
       next: (grain) => {
         if (this.sessionId !== id) return;
+        this.state.set('');
         this.anc.set(grain);
         this.ancTimer = setTimeout(() => this.pollAnc(id), ANC_POLL_MS);
       },
