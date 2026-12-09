@@ -240,6 +240,12 @@ describe('decodeAnc SCTE-104', () => {
     expect(op([0x010b, segment([1, 0, 0, 0])])).toBe(
       'insert_segmentation_descriptor_request_data (truncated)',
     );
+    expect(op([0x010b, segment([1, 0, 0, 0, 3, 1])])).toBe(
+      'insert_segmentation_descriptor_request_data (truncated)',
+    );
+    expect(op([0x010b, segment([1, 0, 0, 0, 3, 1, 2])])).toBe(
+      'insert_segmentation_descriptor_request_data (truncated)',
+    );
     expect(op([0x010a, [3, 0, 0, 0, 1]])).toBe('insert_avail_descriptor_request_data (truncated)');
     expect(op([0x0109, [25, 5, 0x31]])).toBe('insert_DTMF_descriptor_request_data (truncated)');
     expect(decodeAnc(scte(mom([], [1, 0, 0])))).toBeNull();

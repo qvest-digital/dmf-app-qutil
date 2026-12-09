@@ -233,6 +233,9 @@ function segmentation(data: number[]): string | null {
   const upidLength = data[8];
   const at = 9 + upidLength;
   if (data.length < at + 9) return null;
+  // The sub-segment bytes are optional, but an indicator that is set promises
+  // both of its fields, so a tail that ends before them is truncated.
+  if (data.length > at + 9 && data[at + 9] !== 0 && data.length < at + 12) return null;
   const parts = [`event ${u32(data, 0)}`];
   if (data[4] !== 0) return [...parts, 'cancel'].join(', ');
 
