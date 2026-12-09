@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { AncElement, AncGrain, AncGrainEntry } from '../../core/api/models';
 import { AncDecoded, decodeAnc } from '../../shared/anc-decode';
-import { decodeAtc } from '../../shared/atc-timecode';
+import { AtcTimecode, decodeAtc } from '../../shared/atc-timecode';
 
 /** How long a grain stays fully visible after it was last polled. */
 export const PAST_HOLD_MS = 5000;
@@ -19,6 +19,15 @@ export const PAST_HOLD_MS = 5000;
 export const PAST_FADE_MS = 250;
 /** A flow with packets in every grain must not grow the card without end. */
 export const GRAIN_MAX = 100;
+/**
+ * The timecode at the top steps through the grains of one response over the time
+ * the previous response took to arrive, so it counts frame by frame instead of
+ * jumping by however many came in. The first response has no interval to go by.
+ */
+const PLAYOUT_FALLBACK_MS = 100;
+const PLAYOUT_MIN_MS = 20;
+const PLAYOUT_MAX_MS = 500;
+const PLAYOUT_GRAINS = 50;
 /** How often ages and fades are re-evaluated; finer than the 250 ms fade. */
 export const PAST_TICK_MS = 100;
 
@@ -204,6 +213,9 @@ export class AncGrainView {
   private lastIndex: number | undefined;
   private seq = 0;
   private pausedAt: number | undefined;
+  private lastBatchAt: number | undefined;
+  private playTimers: ReturnType<typeof setTimeout>[] = [];
+  private readonly shown = signal<AtcTimecode | null>(null);
 
   constructor() {
     effect(() => {
@@ -221,7 +233,10 @@ export class AncGrainView {
       const keep = this.past().filter((p) => now - p.seenAt < PAST_HOLD_MS + PAST_FADE_MS);
       if (keep.length !== this.past().length) this.past.set(keep);
     }, PAST_TICK_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(tick));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(tick);
+      this.stopPlay();
+    });
   }
 
   /**
@@ -231,6 +246,8 @@ export class AncGrainView {
   private pause(paused: boolean): void {
     if (paused) {
       this.pausedAt = Date.now();
+      this.lastBatchAt = undefined;
+      this.stopPlay();
       return;
     }
     if (this.pausedAt === undefined) return;
@@ -251,11 +268,11 @@ export class AncGrainView {
     // empty when none came; one without it, or a flow that restarted at a lower
     // index, answers with the newest grain alone.
     const entries = g.grains?.length ? g.grains : [g];
-    const fresh = entries
-      .filter((e) => e.elements?.length && (e.index === undefined || e.index !== this.lastIndex))
-      .slice(-GRAIN_MAX);
+    const unseen = entries.filter((e) => e.index === undefined || e.index !== this.lastIndex);
+    const fresh = unseen.filter((e) => e.elements?.length).slice(-GRAIN_MAX);
     const newest = entries[entries.length - 1];
     if (newest.index !== undefined) this.lastIndex = newest.index;
+    this.playTimecodes(unseen);
     if (!fresh.length) return;
     const now = Date.now();
     const blocks = fresh.map((e): GrainBlock => ({
@@ -270,12 +287,47 @@ export class AncGrainView {
   }
 
   private timecodeOf(g: AncGrainEntry): string | null {
+    return this.atcOf(g)?.text ?? null;
+  }
+
+  /** The first timecode in the grain; senders repeat it per line rather than vary it. */
+  private atcOf(g: AncGrainEntry): AtcTimecode | null {
     for (const element of g.elements ?? []) {
       if (!decodable(element)) continue;
       const tc = decodeAtc(element);
-      if (tc) return tc.text;
+      if (tc) return tc;
     }
     return null;
+  }
+
+  /**
+   * Shows the first grain's timecode at once and the rest spread over the time
+   * since the previous batch, so a batch of three reads as three frames in a
+   * row. A batch that arrives while one is still playing replaces it.
+   */
+  private playTimecodes(grains: AncGrainEntry[]): void {
+    if (!grains.length) return;
+    this.stopPlay();
+    const items = grains.slice(-PLAYOUT_GRAINS).map((e) => this.atcOf(e));
+    const now = Date.now();
+    const span =
+      this.lastBatchAt === undefined
+        ? PLAYOUT_FALLBACK_MS
+        : Math.min(Math.max(now - this.lastBatchAt, PLAYOUT_MIN_MS), PLAYOUT_MAX_MS);
+    this.lastBatchAt = now;
+    const step = span / items.length;
+    items.forEach((tc, i) => {
+      if (i === 0) {
+        this.shown.set(tc);
+        return;
+      }
+      this.playTimers.push(setTimeout(() => this.shown.set(tc), i * step));
+    });
+  }
+
+  private stopPlay(): void {
+    for (const timer of this.playTimers) clearTimeout(timer);
+    this.playTimers = [];
   }
 
   protected readonly blocks = computed(() => {
@@ -284,15 +336,8 @@ export class AncGrainView {
     return this.past().map((b) => ({ ...b, fading: !paused && now - b.seenAt >= PAST_HOLD_MS }));
   });
 
-  /** The first timecode in the grain; senders repeat it per line rather than vary it. */
-  protected readonly timecode = computed(() => {
-    for (const element of this.grain()?.elements ?? []) {
-      if (!decodable(element)) continue;
-      const tc = decodeAtc(element);
-      if (tc) return tc;
-    }
-    return null;
-  });
+  /** The timecode at the top: the one played out last, see playTimecodes. */
+  protected readonly timecode = this.shown.asReadonly();
 
   /** CEA-708 services first: a sender writing both carries the same text twice. */
   protected readonly screens = computed(() => {
