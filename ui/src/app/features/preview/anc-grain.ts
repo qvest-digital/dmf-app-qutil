@@ -136,8 +136,8 @@ function hex(value: number): string {
              first, so a packet is read against the grain it came in. A block
              stays for a while and then fades out. -->
         <div class="anc-gbs">
-          @for (block of blocks(); track block.key) {
-            <div class="anc-gb" [class.fading]="block.fading">
+          @for (block of blocks(); track block.slot) {
+            <div class="anc-gb" [class.fading]="block.fading" [class.still]="!allGrains()">
               <div class="anc-gb-head">
                 <span class="anc-k">grain</span>
                 <span class="anc-v">{{ block.index ?? '-' }}</span>
@@ -204,6 +204,11 @@ export class AncGrainView {
    * height whatever the payload and the window width.
    */
   readonly allBytes = input(false);
+  /**
+   * Every grain held instead of the newest one. One grain is what a card is
+   * mostly looked at for, and a list of them keeps moving.
+   */
+  readonly allGrains = input(false);
   /** Stops new blocks and the clock that ages and drops them. */
   readonly paused = input(false);
 
@@ -333,7 +338,16 @@ export class AncGrainView {
   protected readonly blocks = computed(() => {
     const now = this.now();
     const paused = this.paused();
-    return this.past().map((b) => ({ ...b, fading: !paused && now - b.seenAt >= PAST_HOLD_MS }));
+    // One grain shown is one block whose text is replaced by the next grain's,
+    // so a flow of the same packets reads as numbers changing in place: no
+    // slide in, no fade out, and the same element rather than a new one each time.
+    const all = this.allGrains();
+    const held = all ? this.past() : this.past().slice(0, 1);
+    return held.map((b) => ({
+      ...b,
+      slot: all ? b.key : 0,
+      fading: all && !paused && now - b.seenAt >= PAST_HOLD_MS,
+    }));
   });
 
   /** The timecode at the top: the one played out last, see playTimecodes. */

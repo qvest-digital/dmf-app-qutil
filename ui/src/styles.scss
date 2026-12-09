@@ -749,6 +749,9 @@ main {
     animation: anc-gb-in 220ms ease-out;
   }
 }
+.anc-gb.still {
+  animation: none;
+}
 .anc-gbs > .anc-gb:first-child {
   margin-top: 2px;
 }

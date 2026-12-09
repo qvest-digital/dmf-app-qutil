@@ -209,8 +209,10 @@ describe('AncGrainView grain blocks', () => {
     return { flow: 'f', index, ancCount: elements.length, declaredCount: 0, elements };
   }
 
+  /** Shows every grain held, as most of what is tested here is about the list. */
   function mount(first: AncGrain) {
     const fixture = TestBed.createComponent(AncGrainView);
+    fixture.componentRef.setInput('allGrains', true);
     fixture.componentRef.setInput('grain', first);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -222,6 +224,10 @@ describe('AncGrainView grain blocks', () => {
       },
       wait(ms: number) {
         vi.advanceTimersByTime(ms);
+        fixture.detectChanges();
+      },
+      allGrains(on: boolean) {
+        fixture.componentRef.setInput('allGrains', on);
         fixture.detectChanges();
       },
       pause(on: boolean) {
@@ -247,6 +253,37 @@ describe('AncGrainView grain blocks', () => {
       '0x30 0x02',
       '0x31 0x02',
     ]);
+  });
+
+  it('replaces the newest grain in place, with no slide in and no fade out', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.allGrains(false);
+    const block = v.blocks()[0];
+    expect(block.classList.contains('still')).toBe(true);
+
+    v.show(grainOf(2, atc(2)));
+    expect(v.blocks()[0]).toBe(block);
+    expect(block.querySelector('.anc-gb-head .anc-v')!.textContent).toBe('2');
+
+    v.wait(PAST_HOLD_MS);
+    expect(v.blocks()[0]?.classList.contains('fading') ?? false).toBe(false);
+    v.allGrains(true);
+    expect(v.blocks()[0].classList.contains('still')).toBe(false);
+  });
+
+  it('shows only the newest grain unless asked for all, with every packet of it', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.allGrains(false);
+    v.show(grainOf(2, atc(2), other(0x10), other(0x11)));
+
+    expect(v.blocks().length).toBe(1);
+    expect(v.blocks()[0].querySelector('.anc-gb-head .anc-v')!.textContent).toBe('2');
+    expect(v.blocks()[0].querySelectorAll('.anc-pkt').length).toBe(3);
+
+    v.allGrains(true);
+    expect(v.blocks().length).toBe(2);
+    v.allGrains(false);
+    expect(v.blocks().length).toBe(1);
   });
 
   it('shows the same packet bytes once per grain instead of merging them', () => {
