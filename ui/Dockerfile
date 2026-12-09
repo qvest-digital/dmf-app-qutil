@@ -23,3 +23,6 @@ FROM caddy:2-alpine
 ARG PKG_REFRESH
 RUN apk upgrade --no-cache
 COPY --from=build /app/dist/mxl-multiviewer/browser /srv
+# The MIT and Apache-2.0 licenses of the bundled dependencies require their
+# notices to ship with the app; ng build collects them beside browser/.
+COPY --from=build /app/dist/mxl-multiviewer/3rdpartylicenses.txt /srv/
