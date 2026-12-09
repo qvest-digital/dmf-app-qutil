@@ -45,10 +45,11 @@ release-please reads conventional commits and opens a release PR. Merging it
 bumps the version, updates `CHANGELOG.md`, tags, and publishes a GitHub
 release. The tag is what triggers publishing.
 
-That last step depends on `RELEASE_PLEASE_TOKEN`. A tag pushed with the
-default `GITHUB_TOKEN` starts no further workflow, so the publish would never
-fire. The token needs `contents: write` and `pull_requests: write` on this
-repository.
+That last step depends on the DMF Access app token the workflow mints from the
+`DMF_ACCESS_CLIENT_ID` variable and the `DMF_ACCESS_PRIVATE_KEY` secret. A tag
+pushed with the default `GITHUB_TOKEN` starts no further workflow, so the
+publish would never fire. The token is requested with `contents`,
+`pull-requests` and `issues` write.
 
 Changelog sections follow the conventional-commit type: `feat`, `fix`, `deps`,
 `perf`, `revert`, `refactor`, `build`, `ci` and `chore` are visible; `docs`,
