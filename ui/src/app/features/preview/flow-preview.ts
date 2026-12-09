@@ -510,7 +510,12 @@ export class FlowPreview {
    * seeing as an error beside the last packets rather than as a blank card.
    */
   private pollAnc(id: string): void {
-    const run = this.ancRun;
+    // One chain at a time: a new one supersedes the one before it, whose answer
+    // is then dropped and whose timer is cleared, and none starts while paused.
+    if (this.ancPaused()) return;
+    if (this.ancTimer !== undefined) clearTimeout(this.ancTimer);
+    this.ancTimer = undefined;
+    const run = ++this.ancRun;
     this.api.ancGrain(id, this.ancSince).subscribe({
       next: (grain) => {
         if (this.sessionId !== id || this.ancRun !== run) return;
