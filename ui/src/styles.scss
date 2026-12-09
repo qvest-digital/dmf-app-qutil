@@ -1164,12 +1164,22 @@ footer {
   display: none;
 }
 .vloader .spin {
+  flex: none;
   width: 40px;
   height: 40px;
   border: 3px solid rgba(255, 255, 255, 0.22);
   border-top-color: var(--qv-lime);
   border-radius: 50%;
   animation: vspin 0.8s linear infinite;
+}
+/* An audio card has no picture of its own: its loader covers the meters, the
+   pair picker and the player strip together, like the picture of a video card,
+   so it anchors to .pv-media instead of the strip. */
+.pv-media {
+  position: relative;
+}
+.pv-media .vwrap {
+  position: static;
 }
 @keyframes vspin {
   to {
