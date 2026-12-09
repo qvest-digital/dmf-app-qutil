@@ -196,6 +196,11 @@ describe('FlowPreview ANC data', () => {
     fixture.destroy();
     http.match(() => true).forEach((req) => req.flush({}));
     http.verify();
+    try {
+      localStorage.removeItem('qutil.anc.allGrains');
+    } catch {
+      // No storage, nothing was kept.
+    }
   });
 
   function flushGrain(): void {
@@ -289,7 +294,8 @@ describe('FlowPreview ANC data', () => {
     const toggle = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.pv-toggle'),
     ).find((b) => b.textContent!.trim() === 'ALL GRAINS')!;
-    toggle.click();
+    // The choice is kept in the browser, so an earlier test may have left it on.
+    if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
     fixture.detectChanges();
   }
 
