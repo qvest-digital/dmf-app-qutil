@@ -228,7 +228,9 @@ export class AncGrainView {
 
   /**
    * A pause freezes the blocks' ages: on resume they are moved forward by the
-   * time spent paused, so what was held for 3 s is still held for 2 s more.
+   * time spent paused, so what was held for 3 s is still held for 2 s more. A
+   * block that was fading is shown whole while paused, so on resume it starts
+   * its fade again from the beginning.
    */
   private pause(paused: boolean): void {
     if (paused) {
@@ -236,10 +238,17 @@ export class AncGrainView {
       return;
     }
     if (this.pausedAt === undefined) return;
-    const idle = Date.now() - this.pausedAt;
+    const now = Date.now();
+    const idle = now - this.pausedAt;
+    const pausedAt = this.pausedAt;
     this.pausedAt = undefined;
-    this.past.set(this.past().map((b) => ({ ...b, seenAt: b.seenAt + idle })));
-    this.now.set(Date.now());
+    this.past.set(
+      this.past().map((b) => ({
+        ...b,
+        seenAt: pausedAt - b.seenAt >= PAST_HOLD_MS ? now - PAST_HOLD_MS : b.seenAt + idle,
+      })),
+    );
+    this.now.set(now);
   }
 
   /**
