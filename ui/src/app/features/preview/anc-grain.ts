@@ -113,8 +113,10 @@ function hex(value: number): string {
           <span class="anc-k">slices</span>
           <span class="anc-v">{{ g.validSlices }}/{{ g.totalSlices }}</span>
           <!-- Only while no block is held: next to one, the empty latest grain
-               read as a contradiction. Each block states its own packet count. -->
-          @if (!blocks().length) {
+               read as a contradiction. Each block states its own packet count.
+               A latest grain that has packets is no empty one when its block
+               has expired. -->
+          @if (!blocks().length && !g.elements?.length) {
             <span class="anc-note">no ANC packets in this grain</span>
           }
           <!-- The senders here declare ANC_Count 0 and still send packets, so the
