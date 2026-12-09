@@ -99,6 +99,23 @@ const WHEP_STABLE_MS = 60000;
           @if (isData()) {
             <!-- Always there, so the card does not move when packets come and go. -->
             <button
+              class="btn pv-toggle pv-play"
+              type="button"
+              [class.on]="ancPaused()"
+              [attr.aria-pressed]="ancPaused()"
+              [attr.aria-label]="ancPaused() ? 'Play' : 'Pause'"
+              [title]="ancPaused() ? 'Play' : 'Pause'"
+              (click)="toggleAncPause()"
+            >
+              @if (ancPaused()) {
+                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z" /></svg>
+              } @else {
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.5 1.5h2.8v9H2.5zM6.7 1.5h2.8v9H6.7z" />
+                </svg>
+              }
+            </button>
+            <button
               class="btn pv-toggle"
               type="button"
               [class.on]="ancAscii()"
@@ -126,7 +143,12 @@ const WHEP_STABLE_MS = 60000;
         </span>
       </div>
       @if (isData()) {
-        <mv-anc-grain [grain]="anc()" [ascii]="ancAscii()" [allBytes]="ancAllBytes()" />
+        <mv-anc-grain
+          [grain]="anc()"
+          [ascii]="ancAscii()"
+          [allBytes]="ancAllBytes()"
+          [paused]="ancPaused()"
+        />
       } @else {
         <!-- Audio flows have nothing to show, so the meters take the video's place
              and the element collapses to just its transport controls (volume and
@@ -182,6 +204,23 @@ export class FlowPreview {
   protected setAncAscii(on: boolean): void {
     this.ancAscii.set(on);
     writeFlag(ANC_ASCII_KEY, on);
+  }
+
+  /** Stops asking for grains, so the ones on screen can be read at leisure. */
+  protected readonly ancPaused = signal(false);
+
+  protected toggleAncPause(): void {
+    const paused = !this.ancPaused();
+    this.ancPaused.set(paused);
+    // A request already on its way belongs to the run that is ending, so its
+    // answer must neither land nor start another round of polling.
+    this.ancRun++;
+    if (paused) {
+      if (this.ancTimer !== undefined) clearTimeout(this.ancTimer);
+      this.ancTimer = undefined;
+    } else if (this.sessionId) {
+      this.pollAnc(this.sessionId);
+    }
   }
 
   protected setAncAllBytes(on: boolean): void {
@@ -245,6 +284,7 @@ export class FlowPreview {
   private ancTimer: ReturnType<typeof setTimeout> | undefined;
   /** The newest grain index the card has, sent so a reader can list what came since. */
   private ancSince: number | undefined;
+  private ancRun = 0;
   private whepTimer: ReturnType<typeof setTimeout> | undefined;
   private whepBackoffMs = WHEP_RETRY_MS;
 
@@ -453,6 +493,9 @@ export class FlowPreview {
     if (!session || !id) return;
     if (session.format === 'data') {
       this.state.set('');
+      // A card the user paused stays paused through a tab going to the
+      // background and coming back.
+      if (this.ancPaused()) return;
       this.ancSince = undefined;
       this.pollAnc(id);
       return;
@@ -467,16 +510,17 @@ export class FlowPreview {
    * seeing as an error beside the last packets rather than as a blank card.
    */
   private pollAnc(id: string): void {
+    const run = this.ancRun;
     this.api.ancGrain(id, this.ancSince).subscribe({
       next: (grain) => {
-        if (this.sessionId !== id) return;
+        if (this.sessionId !== id || this.ancRun !== run) return;
         this.state.set('');
         this.anc.set(grain);
         if (grain.index !== undefined) this.ancSince = grain.index;
         this.ancTimer = setTimeout(() => this.pollAnc(id), ANC_POLL_MS);
       },
       error: (err: { error?: { error?: string } }) => {
-        if (this.sessionId !== id) return;
+        if (this.sessionId !== id || this.ancRun !== run) return;
         this.state.set(`grain read failed: ${err.error?.error ?? ''}`);
         this.ancTimer = setTimeout(() => this.pollAnc(id), ANC_POLL_MS);
       },

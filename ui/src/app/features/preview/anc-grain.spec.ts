@@ -224,6 +224,10 @@ describe('AncGrainView grain blocks', () => {
         vi.advanceTimersByTime(ms);
         fixture.detectChanges();
       },
+      pause(on: boolean) {
+        fixture.componentRef.setInput('paused', on);
+        fixture.detectChanges();
+      },
       blocks: () => Array.from(el.querySelectorAll('.anc-gb')),
     };
   }
@@ -281,6 +285,33 @@ describe('AncGrainView grain blocks', () => {
     v.wait(PAST_HOLD_MS - 500);
     expect(v.blocks()[0].classList.contains('fading')).toBe(false);
     v.wait(500);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(true);
+    v.wait(PAST_FADE_MS + PAST_TICK_MS);
+    expect(v.blocks().length).toBe(0);
+  });
+
+  it('holds its blocks, their age and their opacity while paused', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(3000);
+    v.pause(true);
+    v.wait(PAST_HOLD_MS * 4);
+
+    expect(v.blocks().length).toBe(1);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(false);
+    expect(v.blocks()[0].querySelector('.anc-seen')!.textContent).toBe('3.0 s ago');
+  });
+
+  it('carries on with the time it had left once resumed', () => {
+    const v = mount(grainOf(1, atc(1)));
+    v.wait(3000);
+    v.pause(true);
+    v.wait(60000);
+    v.pause(false);
+
+    v.wait(1900);
+    expect(v.blocks().length).toBe(1);
+    expect(v.blocks()[0].classList.contains('fading')).toBe(false);
+    v.wait(200);
     expect(v.blocks()[0].classList.contains('fading')).toBe(true);
     v.wait(PAST_FADE_MS + PAST_TICK_MS);
     expect(v.blocks().length).toBe(0);

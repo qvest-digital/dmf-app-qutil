@@ -195,26 +195,49 @@ export class AncGrainView {
    * height whatever the payload and the window width.
    */
   readonly allBytes = input(false);
+  /** Stops new blocks and the clock that ages and drops them. */
+  readonly paused = input(false);
 
   /** Polled grains with packets, most recent first. */
   protected readonly past = signal<GrainBlock[]>([]);
   private readonly now = signal(Date.now());
   private lastIndex: number | undefined;
   private seq = 0;
+  private pausedAt: number | undefined;
 
   constructor() {
     effect(() => {
       const g = this.grain();
       untracked(() => this.remember(g));
     });
+    effect(() => {
+      const paused = this.paused();
+      untracked(() => this.pause(paused));
+    });
     const tick = setInterval(() => {
-      if (!this.past().length) return;
+      if (this.paused() || !this.past().length) return;
       const now = Date.now();
       this.now.set(now);
       const keep = this.past().filter((p) => now - p.seenAt < PAST_HOLD_MS + PAST_FADE_MS);
       if (keep.length !== this.past().length) this.past.set(keep);
     }, PAST_TICK_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(tick));
+  }
+
+  /**
+   * A pause freezes the blocks' ages: on resume they are moved forward by the
+   * time spent paused, so what was held for 3 s is still held for 2 s more.
+   */
+  private pause(paused: boolean): void {
+    if (paused) {
+      this.pausedAt = Date.now();
+      return;
+    }
+    if (this.pausedAt === undefined) return;
+    const idle = Date.now() - this.pausedAt;
+    this.pausedAt = undefined;
+    this.past.set(this.past().map((b) => ({ ...b, seenAt: b.seenAt + idle })));
+    this.now.set(Date.now());
   }
 
   /**
@@ -257,7 +280,8 @@ export class AncGrainView {
 
   protected readonly blocks = computed(() => {
     const now = this.now();
-    return this.past().map((b) => ({ ...b, fading: now - b.seenAt >= PAST_HOLD_MS }));
+    const paused = this.paused();
+    return this.past().map((b) => ({ ...b, fading: !paused && now - b.seenAt >= PAST_HOLD_MS }));
   });
 
   /** The first timecode in the grain; senders repeat it per line rather than vary it. */

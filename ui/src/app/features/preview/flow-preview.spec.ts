@@ -228,11 +228,13 @@ describe('FlowPreview ANC data', () => {
   it('offers the print options in the header beside the close button, packets or not', () => {
     const actions = (fixture.nativeElement as HTMLElement).querySelector('.pv-actions')!;
     const labels = () =>
-      Array.from(actions.querySelectorAll('button')).map((b) => b.textContent!.trim());
+      Array.from(actions.querySelectorAll('button')).map(
+        (b) => b.getAttribute('aria-label') ?? b.textContent!.trim(),
+      );
 
-    expect(labels()).toEqual(['ASCII', 'ALL BYTES', '\u2715']);
+    expect(labels()).toEqual(['Pause', 'ASCII', 'ALL BYTES', '\u2715']);
     flushGrain();
-    expect(labels()).toEqual(['ASCII', 'ALL BYTES', '\u2715']);
+    expect(labels()).toEqual(['Pause', 'ASCII', 'ALL BYTES', '\u2715']);
   });
 
   it('keeps the ASCII choice for the next card', () => {
@@ -247,7 +249,9 @@ describe('FlowPreview ANC data', () => {
       own.detectChanges();
       http.match(() => true).forEach((r) => r.flush({ format: 'data', anc: `/api/anc/${ANC}` }));
       own.detectChanges();
-      const toggle = own.nativeElement.querySelector('.pv-toggle') as HTMLButtonElement;
+      const toggle = own.nativeElement.querySelector(
+        '.pv-toggle:not(.pv-play)',
+      ) as HTMLButtonElement;
 
       toggle.click();
       own.detectChanges();
@@ -257,7 +261,9 @@ describe('FlowPreview ANC data', () => {
       const next = TestBed.createComponent(FlowPreview);
       next.componentRef.setInput('request', { id: ANC, label: 'x', format: 'data', channels: 0 });
       next.detectChanges();
-      expect(next.nativeElement.querySelector('.pv-toggle').classList.contains('on')).toBe(true);
+      expect(
+        next.nativeElement.querySelector('.pv-toggle:not(.pv-play)').classList.contains('on'),
+      ).toBe(true);
       own.destroy();
       next.destroy();
     } finally {
@@ -312,6 +318,56 @@ describe('FlowPreview ANC data', () => {
         .flush({ ...GRAIN, index: GRAIN.index + 1 });
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelectorAll('.anc-gb').length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  function playPause(): HTMLButtonElement {
+    return fixture.nativeElement.querySelector('.pv-play') as HTMLButtonElement;
+  }
+
+  it('offers one play and pause button that says what it does', () => {
+    flushGrain();
+    expect(playPause().getAttribute('aria-label')).toBe('Pause');
+    expect(playPause().getAttribute('aria-pressed')).toBe('false');
+    playPause().click();
+    fixture.detectChanges();
+    expect(playPause().getAttribute('aria-label')).toBe('Play');
+    expect(playPause().getAttribute('aria-pressed')).toBe('true');
+    expect(playPause().querySelector('svg')).not.toBeNull();
+  });
+
+  it('asks for no grain while paused and carries on after the newest it has', () => {
+    vi.useFakeTimers();
+    try {
+      flushGrain();
+      playPause().click();
+      fixture.detectChanges();
+      vi.advanceTimersByTime(5000);
+      http.expectNone((req) => req.url.startsWith(`/api/anc/${ANC}`));
+
+      playPause().click();
+      fixture.detectChanges();
+      http.expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`).flush(GRAIN);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops the answer to a request that was out when it was paused', () => {
+    vi.useFakeTimers();
+    try {
+      flushGrain();
+      vi.advanceTimersByTime(100);
+      const late = http.expectOne(`/api/anc/${ANC}?since=${GRAIN.index}`);
+      playPause().click();
+      late.flush({ ...GRAIN, index: GRAIN.index + 1 });
+      fixture.detectChanges();
+      vi.advanceTimersByTime(5000);
+
+      http.expectNone((req) => req.url.startsWith(`/api/anc/${ANC}`));
+      expect(fixture.nativeElement.querySelectorAll('.anc-gb').length).toBe(1);
     } finally {
       vi.useRealTimers();
     }
