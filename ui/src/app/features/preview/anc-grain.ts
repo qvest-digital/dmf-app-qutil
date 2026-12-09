@@ -9,27 +9,26 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { AncElement, AncGrain } from '../../core/api/models';
+import { AncElement, AncGrain, AncGrainEntry } from '../../core/api/models';
 import { AncDecoded, decodeAnc } from '../../shared/anc-decode';
-import { decodeAtc, isAtc } from '../../shared/atc-timecode';
-import { readFlag, writeFlag } from '../../shared/stored-flag';
+import { decodeAtc } from '../../shared/atc-timecode';
 
-const ASCII_KEY = 'qutil.anc.ascii';
-const ALL_BYTES_KEY = 'qutil.anc.allBytes';
-
-/** How long a packet that is no longer in the grain stays fully visible. */
+/** How long a grain stays fully visible after it was last polled. */
 export const PAST_HOLD_MS = 5000;
 /** How long it then takes to fade out; the CSS transition on .anc-pkt.fading matches. */
-export const PAST_FADE_MS = 3000;
-/** A flow with a different packet in every grain must not grow the card without end. */
-export const PAST_MAX = 32;
-const PAST_TICK_MS = 500;
+export const PAST_FADE_MS = 250;
+/** A flow with packets in every grain must not grow the card without end. */
+export const GRAIN_MAX = 100;
+/** How often ages and fades are re-evaluated; finer than the 250 ms fade. */
+export const PAST_TICK_MS = 100;
 
-interface PastPacket {
-  key: string;
-  element: AncElement;
-  decoded: AncDecoded | null;
+interface GrainBlock {
+  key: number;
+  index: number | undefined;
   seenAt: number;
+  /** The grain's own timecode, so a block says when its packets were sent. */
+  timecode: string | null;
+  packets: { element: AncElement; decoded: AncDecoded | null }[];
 }
 
 /** A decoded timecode is only trustworthy if the words were read in step. */
@@ -111,90 +110,75 @@ function hex(value: number): string {
           <span class="anc-v">{{ g.index }}</span>
           <span class="anc-k">RFC-8331</span>
           <span class="anc-v">{{ g.rfc8331Length }} B</span>
-          <span class="anc-k">packets</span>
-          <span class="anc-v">{{ g.ancCount ?? 0 }}</span>
           <span class="anc-k">slices</span>
           <span class="anc-v">{{ g.validSlices }}/{{ g.totalSlices }}</span>
+          <!-- Only while no block is held: next to one, the empty latest grain
+               read as a contradiction. Each block states its own packet count. -->
+          @if (!blocks().length) {
+            <span class="anc-note">no ANC packets in this grain</span>
+          }
+          <!-- The senders here declare ANC_Count 0 and still send packets, so the
+               count being wrong is the normal case rather than a fault. -->
+          @if (countMismatch()) {
+            <span class="anc-note">header declares ANC_Count {{ g.declaredCount }}</span>
+          }
         </div>
-        <!-- The senders here declare ANC_Count 0 and still send packets, so the
-             count being wrong is the normal case rather than a fault. -->
-        @if (countMismatch()) {
-          <div class="anc-note">header declares ANC_Count {{ g.declaredCount }}</div>
-        }
-        @if (g.elements?.length || past().length) {
-          <div class="anc-tools">
-            <button
-              type="button"
-              class="anc-toggle"
-              [class.on]="ascii()"
-              [attr.aria-pressed]="ascii()"
-              (click)="setAscii(!ascii())"
-            >
-              ASCII
-            </button>
-            <button
-              type="button"
-              class="anc-toggle"
-              [class.on]="allBytes()"
-              [attr.aria-pressed]="allBytes()"
-              (click)="setAllBytes(!allBytes())"
-            >
-              ALL BYTES
-            </button>
-          </div>
-        }
-        @if (!g.elements?.length) {
-          <div class="anc-note">no ANC packets in this grain</div>
-        }
-        <!-- Timecode is in every grain and stays live; any other packet comes and
-             goes between polls, so it is kept as seen and fades out once it has
-             not come back for a while. -->
-        @for (packet of rows(); track packet.key) {
-          @let element = packet.element;
-          <div
-            class="anc-pkt"
-            [class.all]="allBytes()"
-            [class.past]="packet.seenAt !== null"
-            [class.fading]="packet.fading"
-          >
-            <div class="anc-pkt-head">
-              <span class="anc-did">{{ hexOf(element.did) }}/{{ hexOf(element.sdid) }}</span>
-              <span class="anc-desc">{{ element.description }}</span>
-              @if (packet.seenAt !== null) {
-                <span class="anc-seen">{{ ago(packet.seenAt) }}</span>
-              }
-            </div>
-            <div class="anc-pkt-meta">
-              <span>Line {{ element.line }}</span>
-              <span class="anc-sep">·</span>
-              <span>Data Count Header {{ element.dataCount }}</span>
-              <span class="anc-sep">·</span>
-              <span>{{ element.udw.length }} Bytes</span>
-              @if (element.parityOk === false) {
-                <span class="anc-flag">parity mismatch</span>
-              }
-            </div>
-            @if (packet.decoded; as d) {
-              <div class="anc-dec">
-                <span class="anc-tc-k">{{ d.title }}</span>
-                @for (f of d.fields; track $index) {
-                  <div class="anc-dec-row">
-                    <span class="anc-k">{{ f.key }}</span>
-                    <span class="anc-v">{{ f.value }}</span>
-                  </div>
+        <!-- One block per polled grain with every packet it carried, newest
+             first, so a packet is read against the grain it came in. A block
+             stays for a while and then fades out. -->
+        <div class="anc-gbs">
+          @for (block of blocks(); track block.key) {
+            <div class="anc-gb" [class.fading]="block.fading">
+              <div class="anc-gb-head">
+                <span class="anc-k">grain</span>
+                <span class="anc-v">{{ block.index ?? '-' }}</span>
+                @if (block.timecode) {
+                  <span class="anc-v">{{ block.timecode }}</span>
                 }
+                <span class="anc-k">{{ block.packets.length }} packets</span>
+                <span class="anc-seen">{{ ago(block.seenAt) }}</span>
               </div>
-            }
-            <div class="anc-udw">
-              @for (word of element.udw; track $index) {
-                <span class="anc-w">{{ hexOf(word) + ' ' }}</span>
+              @for (packet of block.packets; track $index) {
+                @let element = packet.element;
+                <div class="anc-pkt" [class.all]="allBytes()">
+                  <div class="anc-pkt-head">
+                    <span class="anc-did">{{ hexOf(element.did) }}/{{ hexOf(element.sdid) }}</span>
+                    <span class="anc-desc">{{ element.description }}</span>
+                  </div>
+                  <div class="anc-pkt-meta">
+                    <span>Line {{ element.line }}</span>
+                    <span class="anc-sep">&middot;</span>
+                    <span>Data Count Header {{ element.dataCount }}</span>
+                    <span class="anc-sep">&middot;</span>
+                    <span>{{ element.udw.length }} Bytes</span>
+                    @if (element.parityOk === false) {
+                      <span class="anc-flag">parity mismatch</span>
+                    }
+                  </div>
+                  @if (packet.decoded; as d) {
+                    <div class="anc-dec">
+                      <span class="anc-tc-k">{{ d.title }}</span>
+                      @for (f of d.fields; track $index) {
+                        <div class="anc-dec-row">
+                          <span class="anc-k">{{ f.key }}</span>
+                          <span class="anc-v">{{ f.value }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
+                  <div class="anc-udw">
+                    @for (word of element.udw; track $index) {
+                      <span class="anc-w">{{ hexOf(word) + ' ' }}</span>
+                    }
+                  </div>
+                  @if (ascii()) {
+                    <div class="anc-ascii">{{ text(element.udw) }}</div>
+                  }
+                </div>
               }
             </div>
-            @if (ascii()) {
-              <div class="anc-ascii">{{ text(element.udw) }}</div>
-            }
-          </div>
-        }
+          }
+        </div>
       }
     } @else {
       <div class="anc-note">waiting for a grain…</div>
@@ -203,11 +187,20 @@ function hex(value: number): string {
 })
 export class AncGrainView {
   readonly grain = input<AncGrain | null>(null);
+  /** Show each packet's words as characters under the hex. */
+  readonly ascii = input(false);
+  /**
+   * Wrap the words over as many lines as they need. Off, each packet takes one
+   * line and cuts the rest off where the card ends, so the card keeps one
+   * height whatever the payload and the window width.
+   */
+  readonly allBytes = input(false);
 
-  /** Non-timecode packets seen in earlier grains, most recent first. */
-  protected readonly past = signal<PastPacket[]>([]);
+  /** Polled grains with packets, most recent first. */
+  protected readonly past = signal<GrainBlock[]>([]);
   private readonly now = signal(Date.now());
   private lastIndex: number | undefined;
+  private seq = 0;
 
   constructor() {
     effect(() => {
@@ -225,65 +218,46 @@ export class AncGrainView {
   }
 
   /**
-   * Files the grain's non-timecode packets under past. The same packet again
-   * refreshes its entry instead of adding one, so a repeating message shows
-   * once. A poll that lands on the grain already seen refreshes nothing, or a
-   * stalled flow would keep its last packets on screen.
+   * Files the grain under past with all its packets. A poll that lands on the
+   * grain already seen adds nothing, or a stalled flow would keep its last grain
+   * on screen.
    */
   private remember(g: AncGrain | null): void {
-    if (!g?.elements?.length) return;
-    if (g.index !== undefined && g.index === this.lastIndex) return;
-    this.lastIndex = g.index;
+    if (!g) return;
+    // A reader with the cursor lists every grain since the last poll, which is
+    // empty when none came; one without it, or a flow that restarted at a lower
+    // index, answers with the newest grain alone.
+    const entries = g.grains?.length ? g.grains : [g];
+    const fresh = entries
+      .filter((e) => e.elements?.length && (e.index === undefined || e.index !== this.lastIndex))
+      .slice(-GRAIN_MAX);
+    const newest = entries[entries.length - 1];
+    if (newest.index !== undefined) this.lastIndex = newest.index;
+    if (!fresh.length) return;
     const now = Date.now();
-    const fresh = new Map<string, PastPacket>();
-    for (const element of g.elements) {
-      if (isAtc(element)) continue;
-      const key = `${element.did}/${element.sdid}/${element.udw.join(',')}`;
-      fresh.set(key, { key, element, decoded: decodeAnc(element), seenAt: now });
-    }
-    if (!fresh.size) return;
-    const older = this.past().filter((p) => !fresh.has(p.key));
+    const blocks = fresh.map((e): GrainBlock => ({
+      key: this.seq++,
+      index: e.index,
+      seenAt: now,
+      timecode: this.timecodeOf(e),
+      packets: (e.elements ?? []).map((element) => ({ element, decoded: decodeAnc(element) })),
+    }));
     this.now.set(now);
-    this.past.set([...fresh.values(), ...older].slice(0, PAST_MAX));
+    this.past.set([...blocks.reverse(), ...this.past()].slice(0, GRAIN_MAX));
   }
 
-  /** Show each packet's words as characters under the hex. */
-  protected readonly ascii = signal(readFlag(ASCII_KEY));
-
-  /**
-   * Wrap the words over as many lines as they need. Off, each packet takes one
-   * line and cuts the rest off where the card ends, so the card keeps one
-   * height whatever the payload and the window width.
-   */
-  protected readonly allBytes = signal(readFlag(ALL_BYTES_KEY));
-
-  protected setAscii(on: boolean): void {
-    this.ascii.set(on);
-    writeFlag(ASCII_KEY, on);
+  private timecodeOf(g: AncGrainEntry): string | null {
+    for (const element of g.elements ?? []) {
+      if (!decodable(element)) continue;
+      const tc = decodeAtc(element);
+      if (tc) return tc.text;
+    }
+    return null;
   }
 
-  protected setAllBytes(on: boolean): void {
-    this.allBytes.set(on);
-    writeFlag(ALL_BYTES_KEY, on);
-  }
-
-  /**
-   * The grain's timecode packets live, then the past packets, each with its
-   * decoded payload where its DID/SDID has a decoder.
-   */
-  protected readonly rows = computed(() => {
+  protected readonly blocks = computed(() => {
     const now = this.now();
-    const live = (this.grain()?.elements ?? [])
-      .filter((element) => isAtc(element))
-      .map((element, i) => ({
-        key: `live-${i}`,
-        element,
-        decoded: decodeAnc(element),
-        seenAt: null as number | null,
-        fading: false,
-      }));
-    const past = this.past().map((p) => ({ ...p, fading: now - p.seenAt >= PAST_HOLD_MS }));
-    return [...live, ...past];
+    return this.past().map((b) => ({ ...b, fading: now - b.seenAt >= PAST_HOLD_MS }));
   });
 
   /** The first timecode in the grain; senders repeat it per line rather than vary it. */
@@ -343,7 +317,8 @@ export class AncGrainView {
   }
 
   protected ago(seenAt: number): string {
-    return `${Math.floor((this.now() - seenAt) / 1000)} s ago`;
+    const tenths = Math.max(0, Math.floor((this.now() - seenAt) / 100));
+    return `${(tenths / 10).toFixed(1)} s ago`;
   }
 
   protected text(words: number[]): string {
