@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-rc.76](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.75...v1.0.0-rc.76) (2026-12-09)
+
+
+### Features
+
+* **aggregator:** pass the grain cursor on to the ANC reader ([#283](https://github.com/qvest-digital/dmf-app-qutil/issues/283)) ([bf8fd75](https://github.com/qvest-digital/dmf-app-qutil/commit/bf8fd7534ff5d5e64022c9439c8ac9bd454f8e48))
+* **ui:** count the ANC timecode frame by frame ([#280](https://github.com/qvest-digital/dmf-app-qutil/issues/280)) ([bd1ee2f](https://github.com/qvest-digital/dmf-app-qutil/commit/bd1ee2fb40a64b0171057675578ea5915f3690ae))
+* **ui:** decode the fields of SCTE-104 operations in ANC packets ([#273](https://github.com/qvest-digital/dmf-app-qutil/issues/273)) ([c28798f](https://github.com/qvest-digital/dmf-app-qutil/commit/c28798ffa16573077a18ca2a6e2ead19db3c2722))
+* **ui:** pause the ANC preview to read its grains ([#279](https://github.com/qvest-digital/dmf-app-qutil/issues/279)) ([505de20](https://github.com/qvest-digital/dmf-app-qutil/commit/505de2016194f61e7b91beb0db41cf621a4ca0a0))
+* **ui:** show ANC packets per grain ([#278](https://github.com/qvest-digital/dmf-app-qutil/issues/278)) ([d9f273d](https://github.com/qvest-digital/dmf-app-qutil/commit/d9f273d258971c4081a54e3d5518da4b089e7fef))
+* **ui:** show the newest ANC grain unless asked for all ([#281](https://github.com/qvest-digital/dmf-app-qutil/issues/281)) ([8961c7c](https://github.com/qvest-digital/dmf-app-qutil/commit/8961c7c3de0789ca0ec5ae359e03da7a7cfca610))
+
+
+### Bug Fixes
+
+* **ui:** center the connect spinner in the whole audio preview ([#282](https://github.com/qvest-digital/dmf-app-qutil/issues/282)) ([eeff733](https://github.com/qvest-digital/dmf-app-qutil/commit/eeff733c37c361c83a86a06c36c82c119182f2e9))
+* **ui:** clear a stuck grain read failure once a poll succeeds ([#277](https://github.com/qvest-digital/dmf-app-qutil/issues/277)) ([096c468](https://github.com/qvest-digital/dmf-app-qutil/commit/096c46870b4c3f48b14a07a48cf1219309c107bc))
+
 ## [1.0.0-rc.75](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.74...v1.0.0-rc.75) (2026-12-09)
 
 
