@@ -1178,8 +1178,16 @@ footer {
 .pv-media {
   position: relative;
 }
-.pv-media .vwrap {
+.pv-media:has(.audio-only) .vwrap {
   position: static;
+}
+/* Full window: the wrapper takes the card's height, so the picture inside it
+   fills what the header leaves. */
+.pv-card.full .pv-media {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 @keyframes vspin {
   to {
