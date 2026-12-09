@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-rc.75](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.74...v1.0.0-rc.75) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** ship third-party license notices in the image ([#276](https://github.com/qvest-digital/dmf-app-qutil/issues/276)) ([f750c11](https://github.com/qvest-digital/dmf-app-qutil/commit/f750c11e1ed69f10ef5ca8a227dbf45553384dd4))
+
+
+### Continuous Integration
+
+* release with the DMF Access app token ([#274](https://github.com/qvest-digital/dmf-app-qutil/issues/274)) ([87df534](https://github.com/qvest-digital/dmf-app-qutil/commit/87df5341740004ae9ed54fefb9edfee6e34657a0))
+
 ## [1.0.0-rc.74](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.73...v1.0.0-rc.74) (2026-12-08)
 
 
