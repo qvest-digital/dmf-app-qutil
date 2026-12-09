@@ -311,15 +311,18 @@ export class AncGrainView {
    * row. A batch that arrives while one is still playing replaces it.
    */
   private playTimecodes(grains: AncGrainEntry[]): void {
+    // Every response counts for the interval, an empty one too, so a stall
+    // between two batches is not mistaken for a slow poll.
+    const now = Date.now();
+    const previous = this.lastBatchAt;
+    this.lastBatchAt = now;
     if (!grains.length) return;
     this.stopPlay();
     const items = grains.slice(-PLAYOUT_GRAINS).map((e) => this.atcOf(e));
-    const now = Date.now();
     const span =
-      this.lastBatchAt === undefined
+      previous === undefined
         ? PLAYOUT_FALLBACK_MS
-        : Math.min(Math.max(now - this.lastBatchAt, PLAYOUT_MIN_MS), PLAYOUT_MAX_MS);
-    this.lastBatchAt = now;
+        : Math.min(Math.max(now - previous, PLAYOUT_MIN_MS), PLAYOUT_MAX_MS);
     const step = span / items.length;
     items.forEach((tc, i) => {
       if (i === 0) {
