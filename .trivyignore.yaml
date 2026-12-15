@@ -17,3 +17,11 @@ vulnerabilities:
       Caddy v2.11.9, the newest release, ships golang.org/x/net v0.60.0
       and the fix needs v0.62.0. Caddy does not import golang.org/x/net/html,
       the affected package.
+  - id: CVE-2026-116591
+    purls:
+      - "pkg:golang/github.com/klauspost/compress@v1.20.1"
+    expired_at: 2027-01-04
+    statement: >-
+      Caddy v2.11.9, the newest release, ships klauspost/compress v1.20.1
+      and the fix needs v1.20.2. The finding is in the zstd decoder; Caddy
+      only encodes zstd, and the Caddyfile enables gzip alone.
