@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-rc.77](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.76...v1.0.0-rc.77) (2026-12-15)
+
+
+### Continuous Integration
+
+* **ui:** accept the caddy klauspost/compress finding until a fix ([#287](https://github.com/qvest-digital/dmf-app-qutil/issues/287)) ([ebd2e44](https://github.com/qvest-digital/dmf-app-qutil/commit/ebd2e44d86e1e61ad111de29ef33776e2ae347d3))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump css-what from 8.0.0 to 8.1.0 in /ui ([#286](https://github.com/qvest-digital/dmf-app-qutil/issues/286)) ([4f9e50d](https://github.com/qvest-digital/dmf-app-qutil/commit/4f9e50d2650e06031ff8af7bb99d3cd3fedd804c))
+
 ## [1.0.0-rc.76](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.75...v1.0.0-rc.76) (2026-12-09)
 
 
