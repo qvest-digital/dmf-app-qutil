@@ -153,6 +153,8 @@ export interface OperatorMedia {
   mediaType?: string | null;
   colorspace?: string | null;
   interlaceMode?: string | null;
+  /** NMOS `transfer_characteristic`: SDR, HLG or PQ; absent when the flow states none. */
+  transferCharacteristic?: string | null;
   width?: number | null;
   height?: number | null;
   bitDepth?: number | null;

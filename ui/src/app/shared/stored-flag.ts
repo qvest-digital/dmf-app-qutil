@@ -1,9 +1,10 @@
-/** A boolean setting kept across reloads; storage that is blocked or full reads as the default. */
-export function readFlag(key: string): boolean {
+/** A boolean setting kept across reloads; nothing stored, or storage that is blocked or full, reads as `fallback`. */
+export function readFlag(key: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(key) === '1';
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value === '1';
   } catch {
-    return false;
+    return fallback;
   }
 }
 

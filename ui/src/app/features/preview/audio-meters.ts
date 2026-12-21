@@ -75,6 +75,19 @@ export function advanceLevelDb(current: number, target: number, dtMs: number): n
   return current + (target - current) * alpha;
 }
 
+/** One bar as a frame draws it; `db` null is a channel nothing measures. */
+interface Bar {
+  audible: boolean;
+  db: number | null;
+  /** Peak-hold marker, 0..1 of the bar. */
+  peak: number;
+}
+
+/** Width of one channel in the column layout, in CSS pixels. */
+const COLUMN_BAR_PX = 12;
+/** Scale marks of the column layout, in dBFS. */
+const COLUMN_TICKS = [0, -6, -12, -20, -30, -40, -50, -60];
+
 /** Past this many bars the strip needs the wider half of the canvas. */
 const WIDE_STRIP_CHANNELS = 8;
 
@@ -98,11 +111,21 @@ const WIDE_STRIP_CHANNELS = 8;
   selector: 'mv-audio-meters',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <canvas #canvas class="pv-audio" [class.show]="show()" width="1760" height="440"></canvas>
+    @if (layout() === 'column') {
+      <canvas #canvas class="pv-meter-col"></canvas>
+    } @else {
+      <canvas #canvas class="pv-audio" [class.show]="show()" width="1760" height="440"></canvas>
+    }
   `,
 })
 export class AudioMeters {
   readonly show = input(false);
+  /**
+   * `strip`: bars beside a spectrum, the whole of an audio card. `column`:
+   * bars alone on a dBFS scale, standing beside a picture, where a spectrum
+   * would only take width from it.
+   */
+  readonly layout = input<'strip' | 'column'>('strip');
   /** dBFS per source channel, as /status reports it. */
   readonly sourcePeaks = input<number[]>([]);
   /** The 1-based source channels currently audible. */
@@ -388,19 +411,7 @@ export class AudioMeters {
     const canvas = this.canvasRef().nativeElement;
     const g = canvas.getContext('2d');
     if (!g) return;
-    const W = canvas.width;
-    const H = canvas.height;
-    g.clearRect(0, 0, W, H);
-
-    const peaks = this.sourcePeaks();
-    const count = peaks.length || this.width;
-    const pad = 18;
-    // A wide flow gets more of the canvas: twelve bars in a third of it leave
-    // no room for a channel number under each one.
-    const barsW = Math.round(W * (count > WIDE_STRIP_CHANNELS ? 0.5 : 0.34));
-    const specX = barsW + pad * 2;
-    // Two label lines under every bar, the channel and its level.
-    const barHeight = H - pad * 2 - 28;
+    g.clearRect(0, 0, canvas.width, canvas.height);
 
     // Wall clock rather than a fixed step: rAF is throttled in a background tab
     // and skips frames under load, and a decay measured in frames would run at
@@ -409,6 +420,18 @@ export class AudioMeters {
     const dt = this.lastFrameAt ? now - this.lastFrameAt : 0;
     this.lastFrameAt = now;
 
+    const bars = this.measure(viz, dt);
+    if (this.layout() === 'column') {
+      this.drawColumn(g, canvas, bars);
+    } else {
+      this.drawStrip(g, canvas.width, canvas.height, bars, viz);
+    }
+  }
+
+  /** Every bar's level and peak hold for this frame, advanced by `dt`. */
+  private measure(viz: Visualisation, dt: number): Bar[] {
+    const peaks = this.sourcePeaks();
+    const count = peaks.length || this.width;
     // A path carries the flow's first channels until it is configured with a
     // pair, and the selection is unreported until the status answers, so
     // without that default a fresh card meters nothing at all.
@@ -418,19 +441,9 @@ export class AudioMeters {
     // gap to hide.
     const onAir =
       this.perPairMode || peaks.length || AudioMeters.sameSelection(reported, this.startedFor);
-    const slot = (barsW - pad) / count;
+    const bars: Bar[] = [];
     for (let c = 0; c < count; c++) {
       const audible = carried.includes(c + 1);
-      const x = pad + c * slot;
-      const w = slot * 0.62;
-      g.fillStyle = audible ? 'rgba(200,241,105,.16)' : 'rgba(255,255,255,.07)';
-      g.fillRect(x, pad, w, barHeight);
-
-      g.font = '11px system-ui,sans-serif';
-      g.textAlign = 'left';
-      g.fillStyle = audible ? '#C8F169' : 'rgba(255,255,255,.55)';
-      g.fillText(`ch${c + 1}`, x, H - pad - 4);
-
       // Per-pair mode indexes bars by absolute channel already. Otherwise: a
       // reporter's own index, or this channel's spot in the selected pair.
       const perPairChannelIndex = viz.channels[c] ? c : -1;
@@ -442,6 +455,7 @@ export class AudioMeters {
       if (from < 0) {
         this.levelsDb[c] = -120;
         this.sourceHold[c] = { peak: 0, hold: 0 };
+        bars.push({ audible, db: null, peak: 0 });
         continue;
       }
 
@@ -450,20 +464,45 @@ export class AudioMeters {
       // the levels instead of sweeping up to them.
       const db = advanceLevelDb(this.levelsDb[c] ?? target, target, dt);
       this.levelsDb[c] = db;
-      const v = AudioMeters.norm(db);
       this.sourceHold[c] ??= { peak: 0, hold: 0 };
-      AudioMeters.advance(this.sourceHold[c], v, dt);
-
-      const lit = Math.round(barHeight * v);
-      g.fillStyle = db > HOT_DBFS ? '#F05012' : '#C8F169';
-      g.fillRect(x, pad + barHeight - lit, w, lit);
-      const peakY = pad + barHeight - Math.round(barHeight * this.sourceHold[c].peak);
-      g.fillStyle = '#fff';
-      g.fillRect(x, Math.max(pad, peakY - 2), w, 2);
-
-      g.fillStyle = 'rgba(255,255,255,.45)';
-      g.fillText(db <= -120 ? '-inf' : db.toFixed(1), x, H - pad + 8);
+      AudioMeters.advance(this.sourceHold[c], AudioMeters.norm(db), dt);
+      bars.push({ audible, db, peak: this.sourceHold[c].peak });
     }
+    return bars;
+  }
+
+  private drawStrip(
+    g: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    bars: Bar[],
+    viz: Visualisation,
+  ): void {
+    const count = bars.length;
+    const pad = 18;
+    // A wide flow gets more of the canvas: twelve bars in a third of it leave
+    // no room for a channel number under each one.
+    const barsW = Math.round(W * (count > WIDE_STRIP_CHANNELS ? 0.5 : 0.34));
+    const specX = barsW + pad * 2;
+    // Two label lines under every bar, the channel and its level.
+    const barHeight = H - pad * 2 - 28;
+    const slot = (barsW - pad) / count;
+    bars.forEach((bar, c) => {
+      const x = pad + c * slot;
+      const w = slot * 0.62;
+      g.fillStyle = bar.audible ? 'rgba(200,241,105,.16)' : 'rgba(255,255,255,.07)';
+      g.fillRect(x, pad, w, barHeight);
+
+      g.font = '11px system-ui,sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = bar.audible ? '#C8F169' : 'rgba(255,255,255,.55)';
+      g.fillText(`ch${c + 1}`, x, H - pad - 4);
+      if (bar.db === null) return;
+
+      AudioMeters.fillLevel(g, x, pad, w, barHeight, bar);
+      g.fillStyle = 'rgba(255,255,255,.45)';
+      g.fillText(bar.db <= -120 ? '-inf' : bar.db.toFixed(1), x, H - pad + 8);
+    });
 
     // Spectrum: log-ish frequency buckets so the low end isn't a sliver.
     viz.spectrum.getByteFrequencyData(viz.bins);
@@ -483,6 +522,71 @@ export class AudioMeters {
     g.font = '11px system-ui,sans-serif';
     g.textAlign = 'left';
     g.fillText('spectrum of the audible pair', specX, H - pad + 4);
+  }
+
+  /**
+   * Bars on a dBFS scale, channel numbers on top. No level readout under each
+   * bar: beside a picture the column is too narrow for one per channel, and
+   * the scale is what a glance reads.
+   */
+  private drawColumn(g: CanvasRenderingContext2D, canvas: HTMLCanvasElement, bars: Bar[]): void {
+    // Drawn in CSS pixels at the size the column stands at, which follows the
+    // picture's height: a fixed backing store scaled into it shrinks the scale
+    // labels past reading.
+    const scaleW = 24;
+    const cssW = scaleW + COLUMN_BAR_PX * Math.max(bars.length, 2) + 6;
+    canvas.style.width = `${cssW}px`;
+    const dpr = globalThis.devicePixelRatio || 1;
+    const cssH = canvas.clientHeight || 300;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+    g.setTransform?.(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cssW, cssH);
+    const top = 20;
+    const bottom = 8;
+    const barHeight = cssH - top - bottom;
+    const slot = COLUMN_BAR_PX;
+
+    g.font = '10px system-ui,sans-serif';
+    g.textAlign = 'right';
+    for (const db of COLUMN_TICKS) {
+      const y = top + barHeight - Math.round(barHeight * AudioMeters.norm(db));
+      g.fillStyle = 'rgba(255,255,255,.55)';
+      g.fillText(String(-db), scaleW - 7, y + 3);
+      g.fillStyle = 'rgba(255,255,255,.3)';
+      g.fillRect(scaleW - 5, y, 3, 1);
+    }
+
+    g.textAlign = 'center';
+    bars.forEach((bar, c) => {
+      const x = scaleW + c * slot;
+      const w = Math.max(2, slot * 0.7);
+      g.fillStyle = bar.audible ? 'rgba(200,241,105,.16)' : 'rgba(255,255,255,.07)';
+      g.fillRect(x, top, w, barHeight);
+      g.fillStyle = bar.audible ? '#C8F169' : 'rgba(255,255,255,.55)';
+      g.fillText(String(c + 1), x + w / 2, top - 7);
+      if (bar.db !== null) AudioMeters.fillLevel(g, x, top, w, barHeight, bar);
+    });
+  }
+
+  /** The lit part of one bar and its peak-hold marker. */
+  private static fillLevel(
+    g: CanvasRenderingContext2D,
+    x: number,
+    top: number,
+    w: number,
+    barHeight: number,
+    bar: Bar,
+  ): void {
+    const db = bar.db ?? -120;
+    const lit = Math.round(barHeight * AudioMeters.norm(db));
+    g.fillStyle = db > HOT_DBFS ? '#F05012' : '#C8F169';
+    g.fillRect(x, top + barHeight - lit, w, lit);
+    const peakY = top + barHeight - Math.round(barHeight * bar.peak);
+    g.fillStyle = '#fff';
+    g.fillRect(x, Math.max(top, peakY - 2), w, 2);
   }
 
   /** RMS of one decoded channel, in dBFS. Only reached without reported levels. */

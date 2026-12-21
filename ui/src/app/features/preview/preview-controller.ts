@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { OperatorFlow } from '../../core/api/models';
+import { TileFormat, tileFormat } from './tile-format';
 
 /** Fallback channel count when the flow definition does not state one. */
 const DEFAULT_CHANNELS = 2;
@@ -15,6 +16,13 @@ export interface PreviewRequest {
    * both names both and the media server publishes one path with two tracks.
    */
   audioId?: string;
+  /**
+   * The group's ANC flow, polled for captions beside the picture. It has no
+   * path of its own: decoded grains are read, nothing is played.
+   */
+  dataId?: string;
+  /** What a picture-and-sound card prints above the picture. */
+  header?: TileFormat;
 }
 
 /**
@@ -27,20 +35,30 @@ export function key(request: PreviewRequest): string {
 }
 
 /**
- * What to open a card with for one flow, or for a picture carrying the sound a
- * producer tagged into the same group.
+ * What to open a card with for one flow, or for a picture carrying the sound
+ * and ancillary data a producer tagged into the same group.
  *
  * The channel count comes from the flow definition rather than from the row's
  * summary field, because it decides how many pairs the card connects to. On a
  * pair it is the audio flow's, whatever the picture states.
  */
-export function requestFor(flow: OperatorFlow, audio?: OperatorFlow | null): PreviewRequest {
-  return {
+export function requestFor(
+  flow: OperatorFlow,
+  audio?: OperatorFlow | null,
+  data?: OperatorFlow | null,
+): PreviewRequest {
+  const request: PreviewRequest = {
     id: flow.id,
     label: audio ? `${flow.label} + ${audio.label}` : flow.label,
     format: (flow.format ?? '').toLowerCase() as PreviewRequest['format'],
     channels: (audio ?? flow).detail?.media?.channels ?? DEFAULT_CHANNELS,
-    audioId: audio?.id,
+  };
+  if (!audio) return request;
+  return {
+    ...request,
+    audioId: audio.id,
+    dataId: data?.id,
+    header: tileFormat(flow.detail?.media, audio.detail?.media),
   };
 }
 

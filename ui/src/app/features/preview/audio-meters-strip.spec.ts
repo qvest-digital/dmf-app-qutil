@@ -72,6 +72,7 @@ describe('AudioMeters strip', () => {
   let meters: AudioMeters;
   let element: HTMLVideoElement;
   let drawn: Drawn[];
+  let rects: { x: number; style: string }[];
   const realAudioContext = (globalThis as unknown as { AudioContext: unknown }).AudioContext;
   const realRaf = globalThis.requestAnimationFrame;
 
@@ -81,11 +82,15 @@ describe('AudioMeters strip', () => {
     globalThis.requestAnimationFrame = (() => 1) as unknown as typeof requestAnimationFrame;
 
     drawn = [];
+    rects = [];
+    let style = '';
     const context = {
       clearRect: () => {},
-      fillRect: () => {},
+      fillRect: (x: number) => rects.push({ x, style }),
       fillText: (text: string, x: number) => drawn.push({ text, x }),
-      set fillStyle(_v: string) {},
+      set fillStyle(v: string) {
+        style = v;
+      },
       set font(_v: string) {},
       set textAlign(_v: string) {},
     };
@@ -227,5 +232,24 @@ describe('AudioMeters strip', () => {
     open(12, [1, 2]);
 
     expect(levels()).toHaveLength(12);
+  });
+  /**
+   * Beside a picture the meters stand as a column on a dBFS scale. Only the
+   * published pair is measured there too: a lit bar on channel three would be
+   * a level nobody read.
+   */
+  it('stands as a column with a scale and lights only the measured pair', () => {
+    fixture.componentRef.setInput('layout', 'column');
+    fixture.detectChanges();
+    open(8, []);
+    drawn = [];
+    rects = [];
+    (meters as unknown as { draw(): void }).draw();
+
+    const texts = drawn.map((d) => d.text);
+    expect(texts).toEqual(expect.arrayContaining(['0', '6', '20', '60', '1', '8']));
+    expect(texts).not.toContain('spectrum of the audible pair');
+    const lit = rects.filter((r) => r.style === '#C8F169' || r.style === '#F05012');
+    expect(lit).toHaveLength(2);
   });
 });
