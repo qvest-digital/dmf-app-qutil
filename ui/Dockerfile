@@ -17,7 +17,20 @@ RUN npm ci
 COPY . .
 RUN npx ng build --configuration production
 
+# Caddy rebuilt from its release tag with a newer Go toolchain and the fixed
+# modules. The caddy:2-alpine binary of v2.11.9 is built with Go 1.27.3 and
+# carries golang.org/x/net v0.60.0 and klauspost/compress v1.20.1, all with
+# fixed HIGH findings the image gate fails on. Drop this stage once an
+# official image ships those versions.
+FROM golang:1.27.5-alpine AS caddy
+RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
+RUN xcaddy build v2.11.9 \
+      --replace golang.org/x/net=golang.org/x/net@v0.64.0 \
+      --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+      --output /usr/bin/caddy
+
 FROM caddy:2-alpine
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 # Changes daily so the package layer below picks up distribution security
 # fixes.
 ARG PKG_REFRESH
