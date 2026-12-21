@@ -79,6 +79,7 @@ describe('FlowGroupHead', () => {
         audioId: AUDIO.id,
         dataId: DATA.id,
         header: expect.any(Object),
+        group: 'srt-ingest-1',
       },
     ]);
   });

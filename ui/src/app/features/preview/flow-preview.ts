@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +16,7 @@ import { AncCaptions, AncGrain, PreviewSession } from '../../core/api/models';
 import { HlsHandle, hlsPlay } from '../../core/player/hls-player';
 import { PlayerRegistry } from '../../core/player/player-registry';
 import { WhepHandle, WhepStats, whep } from '../../core/player/whep';
+import { copyText } from '../../shared/clipboard';
 import { readFlag, writeFlag } from '../../shared/stored-flag';
 import { VideoShell } from '../../shared/video-shell';
 import { AncGrainView } from './anc-grain';
@@ -44,6 +46,8 @@ const ANC_ASCII_KEY = 'qutil.anc.ascii';
 const ANC_ALL_BYTES_KEY = 'qutil.anc.allBytes';
 const ANC_ALL_GRAINS_KEY = 'qutil.anc.allGrains';
 const TILE_CC_KEY = 'qutil.tile.cc';
+/** How long a copied flow id reads as copied. */
+const COPIED_MS = 1500;
 /**
  * How often an A/V tile asks for its ANC flow's captions. The reader follows
  * every grain itself and answers with the screen as it stands, so this only
@@ -100,7 +104,7 @@ const WHEP_STABLE_MS = 60000;
 @Component({
   selector: 'mv-flow-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VideoShell, AudioMeters, AncGrainView],
+  imports: [VideoShell, AudioMeters, AncGrainView, NgTemplateOutlet],
   host: { '(document:keydown.escape)': 'leaveFull()' },
   template: `
     <div class="pv-card" [class.full]="full()">
@@ -173,6 +177,16 @@ const WHEP_STABLE_MS = 60000;
       } @else if (tile(); as fmt) {
         <!-- Picture, sound and ANC of one group, laid out like a monitoring
              wall's tile: format header, picture beside its meters, tools. -->
+        @if (request().group || request().domain) {
+          <div class="tl-group">
+            @if (request().group) {
+              <span title="NMOS group name">{{ request().group }}</span>
+            }
+            @if (request().domain) {
+              <span class="tl-badge" title="MXL domain">{{ request().domain }}</span>
+            }
+          </div>
+        }
         <div class="tl-head">
           <div class="tl-sec">
             <span class="tl-k">Video</span>
@@ -186,6 +200,9 @@ const WHEP_STABLE_MS = 60000;
                 <span class="tl-badge" title="Colourspace">{{ fmt.colorspace }}</span>
               }
             </span>
+            <ng-container
+              *ngTemplateOutlet="flowId; context: { $implicit: request().id }"
+            ></ng-container>
           </div>
           <div class="tl-sec">
             <span class="tl-k">Audio</span>
@@ -193,6 +210,9 @@ const WHEP_STABLE_MS = 60000;
               <i class="tl-dot" [class.on]="hasAudio()"></i>
               <span>{{ fmt.audio ?? 'audio' }}</span>
             </span>
+            <ng-container
+              *ngTemplateOutlet="flowId; context: { $implicit: request().audioId }"
+            ></ng-container>
           </div>
           <div class="tl-sec">
             <span class="tl-k">ANC</span>
@@ -200,8 +220,19 @@ const WHEP_STABLE_MS = 60000;
               <i class="tl-dot" [class.on]="ancOk() === true" [class.bad]="ancOk() === false"></i>
               <span>{{ request().dataId ? (captionSource() ?? 'no captions') : 'none' }}</span>
             </span>
+            @if (request().dataId) {
+              <ng-container
+                *ngTemplateOutlet="flowId; context: { $implicit: request().dataId }"
+              ></ng-container>
+            }
           </div>
         </div>
+        <!-- The id is what every API and log names a flow by, so it copies. -->
+        <ng-template #flowId let-id>
+          <button class="tl-id" type="button" title="Copy flow id" (click)="copyId(id)">
+            {{ copied() === id ? 'copied' : id }}
+          </button>
+        </ng-template>
         <div class="pv-media tl-body">
           <div class="tl-pic">
             <mv-video-shell videoClass="pv-video" [controls]="true" [muted]="false" />
@@ -374,6 +405,17 @@ export class FlowPreview {
     if (this.ancOk() === false) return `ANC read failed: ${this.ancError()}`;
     return "Captions decoded from the group's ANC flow";
   });
+
+  /** The flow id last copied, shown as such for a moment. */
+  protected readonly copied = signal<string | null>(null);
+
+  protected async copyId(id: string): Promise<void> {
+    if (!(await copyText(id))) return;
+    this.copied.set(id);
+    setTimeout(() => {
+      if (this.copied() === id) this.copied.set(null);
+    }, COPIED_MS);
+  }
 
   protected setCc(on: boolean): void {
     this.cc.set(on);

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { AncGrain } from '../../core/api/models';
 import { FlowPreview } from './flow-preview';
 import { PreviewRequest } from './preview-controller';
@@ -183,5 +184,40 @@ describe('FlowPreview A/V tile', () => {
 
     expect(el().querySelector('.tl-head')).toBeNull();
     expect(el().querySelector('.pv-full')).not.toBeNull();
+  });
+  /**
+   * An operator knows a source by its group name, and every API and log names
+   * a flow by its id; a tile that showed neither left both to be looked up in
+   * the flow list.
+   */
+  it('names the group, a non-primary domain and every track by its flow id', () => {
+    open({ dataId: DATA, group: 'mxl-audio-testsrc', domain: 'studio-b' });
+    answerAnc(CAPTIONED);
+
+    expect(el().querySelector('.tl-group')!.textContent).toContain('mxl-audio-testsrc');
+    expect(el().querySelector('.tl-group .tl-badge')!.textContent!.trim()).toBe('studio-b');
+    const ids = [...el().querySelectorAll('.tl-id')].map((b) => b.textContent!.trim());
+    expect(ids).toEqual([VIDEO, AUDIO, DATA]);
+  });
+
+  it('shows no domain badge for the primary domain', () => {
+    open({ group: 'mxl-audio-testsrc' });
+
+    expect(el().querySelector('.tl-group .tl-badge')).toBeNull();
+    expect(el().querySelectorAll('.tl-id')).toHaveLength(2);
+  });
+
+  it('copies a flow id and says so', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    open();
+
+    (el().querySelector('.tl-id') as HTMLButtonElement).click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith(VIDEO);
+    expect(el().querySelector('.tl-id')!.textContent!.trim()).toBe('copied');
   });
 });
