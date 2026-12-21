@@ -66,6 +66,6 @@ export class FlowGroupHead {
   protected preview(): void {
     const pair = this.pair();
     if (!pair) return;
-    this.preview$.open(requestFor(pair.video, pair.audio, this.group().data));
+    this.preview$.open(requestFor(pair.video, pair.audio, this.group().data, this.group().name));
   }
 }

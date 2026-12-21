@@ -1519,3 +1519,27 @@ footer {
   display: flex;
   flex-direction: column;
 }
+/* The source the tile shows, as the producer named its group. */
+.tl-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.tl-id {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  opacity: 0.55;
+  cursor: copy;
+}
+.tl-id:hover {
+  opacity: 0.9;
+}

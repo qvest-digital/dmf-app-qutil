@@ -23,6 +23,11 @@ export interface PreviewRequest {
   dataId?: string;
   /** What a picture-and-sound card prints above the picture. */
   header?: TileFormat;
+  /** The NMOS group name the tracks share, which is what an operator knows
+   *  the source by. */
+  group?: string;
+  /** The picture's MXL domain; absent for the primary one. */
+  domain?: string;
 }
 
 /**
@@ -46,6 +51,7 @@ export function requestFor(
   flow: OperatorFlow,
   audio?: OperatorFlow | null,
   data?: OperatorFlow | null,
+  group?: string,
 ): PreviewRequest {
   const request: PreviewRequest = {
     id: flow.id,
@@ -59,6 +65,8 @@ export function requestFor(
     audioId: audio.id,
     dataId: data?.id,
     header: tileFormat(flow.detail?.media, audio.detail?.media),
+    group,
+    domain: flow.domain ?? undefined,
   };
 }
 
