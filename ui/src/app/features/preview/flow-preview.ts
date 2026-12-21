@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -10,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MetricsApi } from '../../core/api/metrics-api';
-import { AncGrain, PreviewSession } from '../../core/api/models';
+import { AncCaptions, AncGrain, PreviewSession } from '../../core/api/models';
 import { HlsHandle, hlsPlay } from '../../core/player/hls-player';
 import { PlayerRegistry } from '../../core/player/player-registry';
 import { WhepHandle, WhepStats, whep } from '../../core/player/whep';
@@ -19,6 +20,7 @@ import { VideoShell } from '../../shared/video-shell';
 import { AncGrainView } from './anc-grain';
 import { AudioMeters, PairStream, pairKey } from './audio-meters';
 import { key, PreviewController, PreviewRequest } from './preview-controller';
+import { tileFormat } from './tile-format';
 
 /** A preview tolerates more rebuffering than a wall of tiles before it gives up. */
 const HLS_RETRY_MS = 4000;
@@ -41,6 +43,14 @@ const OWNER = 'preview';
 const ANC_ASCII_KEY = 'qutil.anc.ascii';
 const ANC_ALL_BYTES_KEY = 'qutil.anc.allBytes';
 const ANC_ALL_GRAINS_KEY = 'qutil.anc.allGrains';
+const TILE_CC_KEY = 'qutil.tile.cc';
+/**
+ * How often an A/V tile asks for its ANC flow's captions. The reader follows
+ * every grain itself and answers with the screen as it stands, so this only
+ * decides how soon a new caption row appears, and a quarter second is inside
+ * what reads as live for text.
+ */
+const CAPTION_POLL_MS = 250;
 /** Pairs a card connects to at once for a wide flow: one path and one WHEP
  *  connection each, so this also caps how many run in parallel. */
 const MAX_PARALLEL_CHANNELS = 12;
@@ -144,7 +154,7 @@ const WHEP_STABLE_MS = 60000;
               ALL BYTES
             </button>
           }
-          @if (!isAudio() && !isData()) {
+          @if (!isAudio() && !isData() && !tile()) {
             <button class="btn pv-full" type="button" (click)="full.set(!full())">
               {{ full() ? 'Exit full window' : 'Full window' }}
             </button>
@@ -160,6 +170,81 @@ const WHEP_STABLE_MS = 60000;
           [allGrains]="ancAllGrains()"
           [paused]="ancPaused()"
         />
+      } @else if (tile(); as fmt) {
+        <!-- Picture, sound and ANC of one group, laid out like a monitoring
+             wall's tile: format header, picture beside its meters, tools. -->
+        <div class="tl-head">
+          <div class="tl-sec">
+            <span class="tl-k">Video</span>
+            <span class="tl-v">
+              <i class="tl-dot" [class.on]="hasVideo()"></i>
+              <span>{{ fmt.video ?? 'video' }}</span>
+              @if (fmt.transfer) {
+                <span class="tl-badge" title="Transfer characteristic">{{ fmt.transfer }}</span>
+              }
+              @if (fmt.colorspace) {
+                <span class="tl-badge" title="Colourspace">{{ fmt.colorspace }}</span>
+              }
+            </span>
+          </div>
+          <div class="tl-sec">
+            <span class="tl-k">Audio</span>
+            <span class="tl-v">
+              <i class="tl-dot" [class.on]="hasAudio()"></i>
+              <span>{{ fmt.audio ?? 'audio' }}</span>
+            </span>
+          </div>
+          <div class="tl-sec">
+            <span class="tl-k">ANC</span>
+            <span class="tl-v" [title]="ancTitle()">
+              <i class="tl-dot" [class.on]="ancOk() === true" [class.bad]="ancOk() === false"></i>
+              <span>{{ request().dataId ? (captionSource() ?? 'no captions') : 'none' }}</span>
+            </span>
+          </div>
+        </div>
+        <div class="pv-media tl-body">
+          <div class="tl-pic">
+            <mv-video-shell videoClass="pv-video" [controls]="true" [muted]="false" />
+            @if (cc() && captionRows().length) {
+              <div class="tl-cc" aria-live="polite">
+                @for (row of captionRows(); track $index) {
+                  <span>{{ row }}</span>
+                }
+              </div>
+            }
+          </div>
+          <mv-audio-meters layout="column" [show]="true" [selected]="selected()" />
+        </div>
+        <div class="tl-tools">
+          @if (request().dataId) {
+            <button
+              class="tl-tool"
+              type="button"
+              [class.on]="cc()"
+              [attr.aria-pressed]="cc()"
+              title="Closed captions decoded from the group's ANC flow"
+              (click)="setCc(!cc())"
+            >
+              <span class="tl-tool-k">CC</span>
+              <span class="tl-tool-v">{{ captionSource() ?? 'none' }}</span>
+            </button>
+          }
+          <button
+            class="tl-tool"
+            type="button"
+            [attr.aria-label]="full() ? 'Exit full window' : 'Full window'"
+            [title]="full() ? 'Exit full window' : 'Full window'"
+            (click)="full.set(!full())"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              @if (full()) {
+                <path d="M6 1v5H1M10 15v-5h5M15 6h-5V1M1 10h5v5" />
+              } @else {
+                <path d="M1 6V1h5M15 10v5h-5M10 1h5v5M6 15H1v-5" />
+              }
+            </svg>
+          </button>
+        </div>
       } @else {
         <!-- Audio flows have nothing to show, so the meters take the video's place
              and the element collapses to just its transport controls (volume and
@@ -248,6 +333,53 @@ export class FlowPreview {
     writeFlag(ANC_ALL_BYTES_KEY, on);
   }
 
+  /**
+   * The format header when the card plays a group's picture with its sound,
+   * which is what lays it out as a tile; null for a single flow.
+   */
+  protected readonly tile = computed(() => {
+    const r = this.request();
+    return r.audioId ? (r.header ?? tileFormat(null, null)) : null;
+  });
+  /** Which tracks the connection actually delivered, for the header's dots. */
+  protected readonly hasVideo = signal(false);
+  protected readonly hasAudio = signal(false);
+  /** Captions shown over the picture; kept for the next tile. */
+  protected readonly cc = signal(readFlag(TILE_CC_KEY, true));
+  /** The ANC flow's last answer: true read, false failed, null not asked yet. */
+  protected readonly ancOk = signal<boolean | null>(null);
+  private readonly ancError = signal('');
+  private readonly captions = signal<AncCaptions | null>(null);
+
+  /**
+   * The caption screen to show: the first 708 service, else the first 608
+   * channel, preferring one with text on it. 708 first because a flow that
+   * carries both carries 608 as its compatibility bytes.
+   */
+  private readonly captionScreen = computed(() => {
+    const c = this.captions();
+    if (!c) return null;
+    const screens = [
+      ...(c.cea708 ?? []).map((s) => ({ source: `708 S${s.service}`, rows: s.rows })),
+      ...(c.cea608 ?? []).map((s) => ({ source: `608 ${s.channel}`, rows: s.rows })),
+    ];
+    return screens.find((s) => s.rows.some((r) => r.trim())) ?? screens[0] ?? null;
+  });
+  protected readonly captionSource = computed(() => this.captionScreen()?.source ?? null);
+  protected readonly captionRows = computed(() =>
+    (this.captionScreen()?.rows ?? []).filter((r) => r.trim()),
+  );
+  protected readonly ancTitle = computed(() => {
+    if (!this.request().dataId) return 'The group has no ANC flow';
+    if (this.ancOk() === false) return `ANC read failed: ${this.ancError()}`;
+    return "Captions decoded from the group's ANC flow";
+  });
+
+  protected setCc(on: boolean): void {
+    this.cc.set(on);
+    writeFlag(TILE_CC_KEY, on);
+  }
+
   protected readonly title = signal('Preview');
   protected readonly state = signal('');
   /**
@@ -305,6 +437,8 @@ export class FlowPreview {
   /** The newest grain index the card has, sent so a reader can list what came since. */
   private ancSince: number | undefined;
   private ancRun = 0;
+  private captionTimer: ReturnType<typeof setTimeout> | undefined;
+  private captionRun = 0;
   private whepTimer: ReturnType<typeof setTimeout> | undefined;
   private whepBackoffMs = WHEP_RETRY_MS;
 
@@ -522,6 +656,60 @@ export class FlowPreview {
     }
     this.whepBackoffMs = WHEP_RETRY_MS;
     this.playWhep(session);
+    const dataId = this.request().dataId;
+    if (dataId) this.pollCaptions(dataId);
+  }
+
+  /**
+   * Keep the caption screen of the group's ANC flow current. A failed read
+   * keeps the last screen and marks the ANC dot, rather than blanking text
+   * that was on the picture a moment ago.
+   */
+  private pollCaptions(dataId: string): void {
+    if (this.captionTimer !== undefined) clearTimeout(this.captionTimer);
+    this.captionTimer = undefined;
+    const run = ++this.captionRun;
+    const next = () => {
+      if (this.captionRun === run) {
+        this.captionTimer = setTimeout(() => this.pollCaptions(dataId), CAPTION_POLL_MS);
+      }
+    };
+    this.api.ancGrain(dataId).subscribe({
+      next: (grain) => {
+        if (this.captionRun !== run) return;
+        this.ancOk.set(!grain.error);
+        this.ancError.set(grain.error ?? '');
+        this.captions.set(grain.captions ?? null);
+        next();
+      },
+      error: (err: { error?: { error?: string } }) => {
+        if (this.captionRun !== run) return;
+        this.ancOk.set(false);
+        this.ancError.set(err.error?.error ?? 'unreachable');
+        next();
+      },
+    });
+  }
+
+  /**
+   * Meter whatever audio a stream carries. A picture-and-sound stream that
+   * names its audio track after the picture has started gets its meters when
+   * that track arrives.
+   */
+  private meterStream(stream: MediaStream, video: HTMLVideoElement): void {
+    this.hasVideo.set(stream.getVideoTracks().length > 0);
+    this.hasAudio.set(stream.getAudioTracks().length > 0);
+    if (stream.getAudioTracks().length) {
+      this.meters()?.start(stream, this.channels, video);
+      return;
+    }
+    stream.addEventListener(
+      'addtrack',
+      () => {
+        if (this.shell()?.video.srcObject === stream) this.meterStream(stream, video);
+      },
+      { once: true },
+    );
   }
 
   /**
@@ -581,6 +769,7 @@ export class FlowPreview {
       onStream: (stream) => {
         this.state.set('');
         if (isAudio) this.meters()?.start(stream, this.channels, video);
+        else if (this.tile()) this.meterStream(stream, video);
       },
       onRetry: (attempt) => this.state.set(`reconnecting (${attempt})…`),
       onStats: (stats) => this.measure.set(FlowPreview.describe(stats)),
@@ -609,7 +798,11 @@ export class FlowPreview {
       retryMs: HLS_RETRY_MS,
       onManifest: () => {
         this.state.set('');
-        if (isAudio) this.meters()?.start(null, this.channels, video);
+        if (isAudio || this.tile()) this.meters()?.start(null, this.channels, video);
+        // A playlist says nothing about its tracks before they play; the
+        // joined path publishes both.
+        this.hasVideo.set(true);
+        this.hasAudio.set(true);
       },
       onFatal: () => this.state.set('buffering…'),
       onLatency: (seconds) => this.measure.set(`HLS · ${seconds.toFixed(1)} s behind live`),
@@ -685,11 +878,15 @@ export class FlowPreview {
 
   /** Stop playing, without touching the mediamtx path. */
   private teardown(): void {
-    for (const timer of [this.ancTimer, this.whepTimer]) {
+    for (const timer of [this.ancTimer, this.whepTimer, this.captionTimer]) {
       if (timer !== undefined) clearTimeout(timer);
     }
     this.ancTimer = undefined;
     this.whepTimer = undefined;
+    this.captionTimer = undefined;
+    this.captionRun++;
+    this.hasVideo.set(false);
+    this.hasAudio.set(false);
     this.meters()?.stop();
     this.hls?.stop();
     this.hls = null;

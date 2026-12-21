@@ -210,6 +210,7 @@ describe('SetBundleBox', () => {
         format: 'video',
         channels: 2,
         audioId: AUDIO_SET.output.id,
+        header: expect.any(Object),
       },
     ]);
   });

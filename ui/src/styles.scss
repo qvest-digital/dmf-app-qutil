@@ -1383,3 +1383,139 @@ footer {
   gap: 8px;
   font-size: 12px;
 }
+
+/* A/V tile: a group's picture, sound and ANC as a monitoring wall shows them.
+   Format header on top, meters standing beside the picture, tools below. */
+.tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  margin-bottom: 10px;
+}
+.tl-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tl-k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--qv-lime);
+  opacity: 0.8;
+}
+.tl-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tl-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+.tl-dot.on {
+  background: var(--qv-lime);
+}
+.tl-dot.bad {
+  background: var(--qv-orange);
+}
+.tl-badge {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 13px;
+}
+.tl-body {
+  display: flex;
+  gap: 8px;
+}
+.tl-pic {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+/* Above the element's own controls, which take the bottom of the picture. */
+.tl-cc {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 90%;
+  pointer-events: none;
+}
+.tl-cc span {
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  padding: 1px 6px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: clamp(11px, 2.2cqi, 20px);
+  white-space: pre;
+}
+.tl-pic .vwrap {
+  container-type: inline-size;
+}
+.pv-meter-col {
+  flex: none;
+  height: auto;
+  align-self: stretch;
+  background: #000;
+  border-radius: 12px;
+}
+.tl-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+}
+.tl-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+  padding: 4px 8px;
+  background: transparent;
+  color: #fff;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.tl-tool.on {
+  border-bottom-color: var(--qv-lime);
+}
+.tl-tool-k {
+  font-size: 14px;
+  font-weight: 800;
+}
+.tl-tool-v {
+  font-size: 10px;
+  opacity: 0.6;
+}
+.tl-tool svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.pv-card.full .tl-body {
+  flex: 1;
+  min-height: 0;
+}
+.pv-card.full .tl-pic {
+  display: flex;
+  flex-direction: column;
+}

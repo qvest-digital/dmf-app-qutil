@@ -751,6 +751,7 @@ def flow_media(d):
         "mediaType": d.get("media_type"),
         "colorspace": d.get("colorspace"),
         "interlaceMode": d.get("interlace_mode"),
+        "transferCharacteristic": d.get("transfer_characteristic"),
         # Video carries bit depth per component, audio at the top level.
         "bitDepth": comps[0].get("bit_depth") if comps else d.get("bit_depth"),
         "channels": d.get("channel_count"),

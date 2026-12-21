@@ -3573,5 +3573,24 @@ class MxlGraphEngines(unittest.TestCase):
         self.assertEqual(agg._switchframe_outputs("compositor", params), [])
 
 
+class FlowMediaTest(unittest.TestCase):
+    """What a preview tile's format header reads off the flow definition."""
+
+    def test_transfer_characteristic_is_forwarded(self):
+        d = video_flow("v")["spec"]["definition"]
+        d.update(colorspace="BT2020", transfer_characteristic="PQ",
+                 interlace_mode="progressive")
+        media = agg.flow_media(d)
+        self.assertEqual(media["transferCharacteristic"], "PQ")
+        self.assertEqual(media["colorspace"], "BT2020")
+        self.assertEqual(media["interlaceMode"], "progressive")
+
+    def test_missing_transfer_characteristic_is_unknown_not_sdr(self):
+        # The register defaults an absent value to SDR, but a header that
+        # claimed SDR for a flow that never said so would be a guess.
+        d = video_flow("v")["spec"]["definition"]
+        self.assertIsNone(agg.flow_media(d)["transferCharacteristic"])
+
+
 if __name__ == "__main__":
     unittest.main()

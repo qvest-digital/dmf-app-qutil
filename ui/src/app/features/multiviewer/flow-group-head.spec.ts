@@ -77,6 +77,8 @@ describe('FlowGroupHead', () => {
         format: 'video',
         channels: 8,
         audioId: AUDIO.id,
+        dataId: DATA.id,
+        header: expect.any(Object),
       },
     ]);
   });

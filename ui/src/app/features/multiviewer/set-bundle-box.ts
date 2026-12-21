@@ -142,6 +142,6 @@ export class SetBundleBox {
   protected preview(): void {
     const pair = this.pair();
     if (!pair) return;
-    this.preview$.open(requestFor(pair.video, pair.audio));
+    this.preview$.open(requestFor(pair.video, pair.audio, this.bundle().outputs.data));
   }
 }
