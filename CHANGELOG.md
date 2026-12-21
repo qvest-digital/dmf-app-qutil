@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.78](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.77...v1.0.0-rc.78) (2026-12-21)
+
+
+### Features
+
+* **ui:** name the group, domain and flow ids on the A/V tile ([#291](https://github.com/qvest-digital/dmf-app-qutil/issues/291)) ([033cbc2](https://github.com/qvest-digital/dmf-app-qutil/commit/033cbc204f0f49d683860d64089fb7595ebfa0a9))
+
 ## [1.0.0-rc.77](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.76...v1.0.0-rc.77) (2026-12-21)
 
 
