@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-rc.79](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.78...v1.0.0-rc.79) (2026-12-30)
+
+
+### Bug Fixes
+
+* **aggregator:** encode previews of NTSC rates at 29.97 and 30 ([#295](https://github.com/qvest-digital/dmf-app-qutil/issues/295)) ([754a88a](https://github.com/qvest-digital/dmf-app-qutil/commit/754a88afb72ef387814674246f182b26ad9be869))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump domutils from 4.0.2 to 4.1.2 in /ui ([#293](https://github.com/qvest-digital/dmf-app-qutil/issues/293)) ([ece626b](https://github.com/qvest-digital/dmf-app-qutil/commit/ece626b803c18ce28e313b42d3797968e3fdb6de))
+
 ## [1.0.0-rc.78](https://github.com/qvest-digital/dmf-app-qutil/compare/v1.0.0-rc.77...v1.0.0-rc.78) (2026-12-21)
 
 
