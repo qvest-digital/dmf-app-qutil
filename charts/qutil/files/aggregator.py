@@ -2072,7 +2072,10 @@ _PREVIEW_PREFIX = "preview-"
 # a preview of a flow originating on another node never started.
 SOURCE_START_TIMEOUT = "60s"
 # The frame rate a preview is encoded at, at most (mediamtx mxlH264MaxRate).
-PREVIEW_MAX_RATE = 25
+# mediamtx encodes every n-th picture, with the smallest n that stays at or
+# below it: 50 gives 25, 59.94 gives 29.97 and 60 gives 30. A maximum of 25
+# would take 59.94 to 19.98.
+PREVIEW_MAX_RATE = 30
 
 # The regexp paths a media server carries its own preview names under,
 # video/<flow>[/<audio-flow>]: read from MXL where it encodes them itself,
@@ -2125,7 +2128,7 @@ def _video_source(ref, audio_id=""):
     # turns CABAC and the deblocking filter off: the stream comes out
     # Constrained Baseline whatever mxlH264Profile asks for, and the
     # average QP goes from 28 to 37 at the same bitrate.
-    # 25 fps whatever the flow's rate: previews share one media server,
+    # 25 to 30 fps however fast the flow is: previews share one media server,
     # and at the 50 fps house format their encodes filled its node and
     # made every preview drop frames. The flow keeps its own rate.
     source = _mxl_source(ref) + (f"?audio={audio_id}" if audio_id else "")
